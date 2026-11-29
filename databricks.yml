@@ -93,7 +93,7 @@ targets:
     resources:
       apps:
         fcr_agent_app:
-          # You can use prd's App while it runs; starting and stopping it stays with the release
+          # You can open, start and stop prd's App, as in acc; deploying new code to it stays with the release
           permissions:
             - user_name: ${var.app_owner}
-              level: CAN_USE
+              level: CAN_MANAGE

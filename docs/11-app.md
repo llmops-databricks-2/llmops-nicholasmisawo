@@ -48,6 +48,7 @@ the runtime its own service principal with only the grants below.
 | `SELECT, MODIFY` on the `llmops_otel_*` tables, `SELECT` on the views | The runtime service principal | To write traces; `ALL PRIVILEGES` on the schema isn't enough | Granted ahead, then checked by the release |
 | `CAN_RUN` on the Genie space | The runtime service principal | The agent's Genie tool | The bundle (`resources/genie_space.yml`) |
 | `CAN_USE` on the App | The runtime service principal | The release job calls the App | The bundle (`resources/agent_app.yml`) |
+| `CAN_MANAGE` on the acc and prd Apps | You (`APP_OWNER`) | To see, start and stop them; their service principals own them | The bundle, from a GitHub environment variable that keeps your user name out of the repo |
 | `USE SCHEMA` on `llmops_dev.nicholasmisawo`, `SELECT` on its three promoted tables, `READ VOLUME` on `fcr_documents` | The acc and prd service principals | To copy dev's data | Granted once, by hand |
 
 The release grants only what's missing and then checks: granting needs `MANAGE`, which a release's service
@@ -109,7 +110,9 @@ budget. acc and prd get plain snapshots of dev's tables, which depend on nothing
 | acc release ([GitHub run 46284606536](https://github.com/llmops-databricks-2/llmops-nicholasmisawo/actions/runs/46284606536), commit `b79a561`) | OIDC sign-in, data promoted, bundle deployed, evaluated, `llmops_acc.nicholasmisawo.fcr_agent` v1 registered, App called and stopped, in 14 m 52 s |
 | acc App trace `d464cfbf0d1f2c64c3bd37cb098aad1e` | OK in 11 s, 7,147 tokens: `get_fcr_details`, then `search_fcr` → `hybrid_search` |
 | acc evaluation | `answered` 1.00 on both dev and holdout, the first run with no empty answers |
-| prd | Runs from `main` after the merge, once approved |
+| acc and prd release ([GitHub run 46322119722](https://github.com/llmops-databricks-2/llmops-nicholasmisawo/actions/runs/46322119722), commit `5eab2e7`) | acc in 17 min, then prd, approved by hand, in 16 min: data promoted and fully re-synced, deployed, evaluated, called, stopped |
+| prd App trace `17215ff4df4ae1bccc49b6f6903fe1f9` | OK in 10 s: `search_fcr` → `hybrid_search` (×3), `extract_fcr_content` (×2), figures cited as links |
+| prd model | `llmops_prd.nicholasmisawo.fcr_agent` v1, alias `latest-model`; `answered` 0.90 dev, 0.83 holdout; `correctness` 0.67 dev, 0.60 holdout |
 
 The acc answer:
 
@@ -131,6 +134,7 @@ link.
 | A release | A 502: the call landed before the App's server listened | Wait until the App answers |
 | The first acc release | Genie space created before its tables existed | Promote the data before the rest of the deploy |
 | The acc release | Missing `USE SCHEMA`, then `READ VOLUME` on dev; two tables were views | Grants, and snapshots instead of clones |
+| The first release from `main` | The synced table couldn't follow a replaced knowledge base, and the sync pipeline was still retrying when a new update was requested | Promotion asks for a full refresh, and a sync first waits for any update in progress |
 
 ## Stopping the App
 
