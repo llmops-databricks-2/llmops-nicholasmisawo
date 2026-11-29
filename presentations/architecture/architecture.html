@@ -1,0 +1,405 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Financial Condition Reporting Agent</title><style>:root{--ink:#0E2841;--muted:#657585;--rule:#D4D8DD;--panel:#F3F4F6;--canvas:#FFFFFF;--code-bg:#F5F6F7;--font-head:Aptos, 'Segoe UI', Helvetica, sans-serif;--font-body:Aptos, 'Segoe UI', Helvetica, sans-serif;--font-serif:Georgia, serif;--font-code:ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;--primary:#0E2841;--primary-text:#0E2841;--primary-bg:#E7EAEC;--primary-border:#9FA9B3;--primary-on:#FFFFFF;--accent:#FFC000;--accent-text:#856400;--accent-bg:#FFF4D1;--accent-border:#FFE699;--accent-on:#0E2841;--highlight:#4DB8FF;--highlight-text:#3176A3;--highlight-bg:#EDF8FF;--highlight-border:#B8E3FF;--highlight-on:#0E2841;--alert:#FFC000;--alert-text:#8F6C00;--alert-bg:#FFF9E6;--alert-border:#FFE699;--alert-on:#0E2841;--neutral:#7A8996;--neutral-text:#657585;--neutral-bg:#EEF0F2;--neutral-border:#B7BEC6;--neutral-on:#0E2841}:root .tone-primary{--c:var(--primary);--c-text:var(--primary-text);--c-bg:var(--primary-bg);--c-border:var(--primary-border);--c-on:var(--primary-on)}:root .tone-accent{--c:var(--accent);--c-text:var(--accent-text);--c-bg:var(--accent-bg);--c-border:var(--accent-border);--c-on:var(--accent-on)}:root .tone-highlight{--c:var(--highlight);--c-text:var(--highlight-text);--c-bg:var(--highlight-bg);--c-border:var(--highlight-border);--c-on:var(--highlight-on)}:root .tone-alert{--c:var(--alert);--c-text:var(--alert-text);--c-bg:var(--alert-bg);--c-border:var(--alert-border);--c-on:var(--alert-on)}:root .tone-neutral{--c:var(--neutral);--c-text:var(--neutral-text);--c-bg:var(--neutral-bg);--c-border:var(--neutral-border);--c-on:var(--neutral-on)}.bx{color:var(--ink);font-family:var(--font-body);line-height:1.5}
+.bx *{box-sizing:border-box}
+.bx>*+*,.bx-col>*+*{margin-top:.9em}
+.bx code{font-family:var(--font-code);font-size:.88em;background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:.05em .35em}
+.bx a{color:var(--primary-text);text-underline-offset:2px}
+.bx strong{font-weight:700}
+.bx h3{font-family:var(--font-head);margin:0}
+.bx-caption{margin:.4em 0 0;font-size:.8em;color:var(--muted)}
+.bx-tag{display:inline-block;padding:.08em .6em;border-radius:999px;font-size:.78em;font-weight:700;line-height:1.5;vertical-align:.08em;white-space:nowrap;background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-border)}
+.bx-eyebrow{margin:0 0 .3em;font-size:.72em;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--c-text,var(--accent-text))}
+
+.bx-text{margin:0}
+.bx-text+.bx-text{margin-top:.6em}
+.bx-text.lead{font-size:1.15em;color:var(--muted)}
+
+.bx-list{margin:0;padding-left:1.2em}
+.bx-list li{margin:.35em 0;padding-left:.2em}
+.bx-list li::marker{color:var(--accent);font-weight:700}
+.bx-list.bars{list-style:none;padding-left:0}
+.bx-list.bars li{position:relative;padding:.6em 0 .6em 1.1em;margin:.8em 0;font-weight:600;font-size:1.15em}
+.bx-list.bars li::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;border-radius:2px;background:var(--c)}
+
+.bx-table-title{margin-bottom:.5em}
+.bx-table-wrap{border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 8%,transparent)}
+.bx-table{border-collapse:separate;border-spacing:0;width:100%;font-size:.95em}
+.bx-table th{padding:.75em 1em;text-align:left;font-size:.78em;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--panel);border-bottom:2px solid var(--accent)}
+.bx-table td{padding:.7em 1em;vertical-align:top;line-height:1.5;border-bottom:1px solid var(--rule)}
+.bx-table tbody tr:last-child td{border-bottom:0}
+.bx-table tbody tr{transition:background .15s ease}
+.bx-table tbody tr:hover{background:var(--panel)}
+.bx-table td.tag-cell{border-left:5px solid var(--c)}
+.bx-table.plain th{text-transform:none;letter-spacing:0;font-size:.9em;color:var(--ink);border-bottom:1px solid var(--rule)}
+.bx-table.plain td{padding:.5em 1em;font-family:var(--font-code);font-size:.88em}
+.bx-pill{display:inline-block;padding:.25em .8em;border-radius:999px;background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-border);font-weight:700;white-space:nowrap}
+.bx-badge{display:inline-block;padding:.25em .75em;border-radius:8px;background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-border);font-weight:600}
+
+.bx-callout{border-left:4px solid var(--c);background:var(--c-bg);padding:.9em 1.2em;border-radius:4px}
+.bx-callout>strong{display:block;color:var(--c-text);margin-bottom:.3em}
+.bx-callout p{margin:0;line-height:1.6}
+.bx-callout p+p{margin-top:.5em}
+.bx-links{margin:.3em 0 0;padding-left:1.1em}
+.bx-quote{margin:0;border-left:4px solid var(--c);background:var(--c-bg);padding:.9em 1.3em;border-radius:4px;font-family:var(--font-serif);font-style:italic;font-size:1.1em;line-height:1.6}
+
+.bx-code{position:relative;background:var(--code-bg);border:1px solid var(--rule);border-radius:8px;padding:.9em 1.1em;overflow-x:auto;box-shadow:0 2px 8px color-mix(in srgb,var(--ink) 6%,transparent)}
+.bx-code pre{margin:0;background:none;border:0;font-family:var(--font-code);font-size:.86em;line-height:1.55;color:var(--ink);white-space:pre}
+.bx-code code{background:none;border:0;padding:0;font-size:1em}
+.bx-code .cm{color:var(--muted);font-style:italic}
+.bx-code.has-copy .bx-lang{right:7.4em}
+.bx-copy{position:absolute;top:.55em;right:.6em;font:700 .72em/1 var(--font-body);padding:.45em .9em;border:0;border-radius:4px;background:var(--accent);color:var(--accent-on);cursor:pointer}
+.bx-copy:hover{filter:brightness(.95)}
+.bx-lang{position:absolute;top:.5em;right:.8em;font-size:.68em;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+.bx-cards{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:1em}
+.bx-card{background:#fff;border:1px solid var(--rule);border-top:5px solid var(--c);border-radius:8px;padding:1em 1.1em}
+.bx-card h3{font-size:1.05em;margin-bottom:.4em}
+.bx-card p{margin:0;color:var(--muted);line-height:1.5}
+.bx-card ul{margin:0;padding-left:1.1em;color:var(--muted)}
+.bx-card li{margin:.2em 0}
+
+.bx-steps{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:1.1em;counter-reset:step}
+.bx-step{position:relative;padding:1em 1.1em;background:var(--panel);border-radius:8px}
+.bx-step-n{display:inline-grid;place-items:center;width:2em;height:2em;border-radius:50%;background:var(--accent);color:var(--ink);font-weight:800;margin-bottom:.6em}
+.bx-step h3{font-size:1.02em;margin-bottom:.3em}
+.bx-step p{margin:0;color:var(--muted)}
+
+.bx-stats{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:1em}
+.bx-stat{border-left:5px solid var(--c);background:var(--panel);border-radius:6px;padding:.8em 1em}
+.bx-stat b{display:block;font-family:var(--font-head);font-size:2em;line-height:1.1;color:var(--c-text)}
+.bx-stat span{color:var(--muted);font-size:.9em}
+
+.bx-figure{margin:0;text-align:center}
+.bx-figure img{max-width:100%;max-height:100%;border-radius:6px}
+.bx-figure figcaption{margin-top:.4em;font-size:.8em;color:var(--muted)}
+
+.bx-diagram{max-width:900px;margin-left:auto;margin-right:auto}
+.bx-diagram svg{display:block;width:100%;height:auto}
+
+.bx-columns{display:grid;gap:1.6em;align-items:start}
+.bx-columns>.bx-col{min-width:0}
+.bx-connector{align-self:center;display:flex;flex-direction:column;align-items:center;gap:.3em;color:var(--accent-text);font-size:.8em;font-weight:700;text-align:center;max-width:7em}
+.bx-connector svg{width:3em;height:1.5em}
+
+.bx-tiles{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:1em}
+.bx-tile{display:grid;place-items:center;text-align:center;min-height:4.6em;padding:.9em 1em;border-radius:6px;background:var(--c);color:var(--c-on);font-family:var(--font-head);font-weight:700;font-size:1.05em;line-height:1.3}
+.bx-tile .then{display:block;margin-top:.3em;font-weight:500;font-size:.85em;opacity:.9}
+/* In a presented deck the swap is a build step: label first, then the detail replaces it. */
+body.present .bx-tiles.swap .then{display:none}
+body.present .bx-tiles.swap.shown .first{display:none}
+body.present .bx-tiles.swap.shown .then{display:block;margin:0;font-size:1em;font-weight:700;opacity:1}
+
+.bx-icons{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:1.4em 2em}
+.bx-icon-item{color:var(--c-text)}
+.bx-icon-item h3{font-size:1em;color:var(--ink);margin:0}
+.bx-icon-item p{margin:.25em 0 0;color:var(--muted);font-size:.9em}
+.bx-icon-item .bx-icon{flex:none;width:3.2em;height:3.2em;stroke:var(--c)}
+.bx-icons.stack .bx-icon-item{text-align:center}
+.bx-icons.stack .bx-icon-item .bx-icon{display:block;margin:0 auto .6em}
+.bx-icons.inline .bx-icon-item{display:flex;align-items:center;gap:.9em}
+.bx-icons.lg .bx-icon-item .bx-icon{width:5.5em;height:5.5em;stroke-width:1.3}
+.bx-icons.lg h3{font-size:1.1em}
+
+.bx-feature{display:grid;grid-template-columns:auto 2px 1fr;align-items:center;gap:2.4em;min-height:10em}
+.bx-feature.right{grid-template-columns:1fr 2px auto}
+.bx-feature.right .bx-feature-art{order:3}.bx-feature.right .bx-feature-rule{order:2}.bx-feature.right .bx-feature-list{order:1;text-align:right}
+.bx-feature-art .bx-icon{display:block;width:8em;height:8em;stroke:var(--c);stroke-width:1.1}
+.bx-feature-rule{align-self:stretch;background:var(--rule)}
+.bx-feature-list h3{font-size:1.1em;margin-bottom:.4em}
+.bx-feature-list ul{list-style:none;margin:0;padding:0}
+.bx-feature-list li{margin:.55em 0;font-weight:600;font-size:1.05em;color:var(--c-text)}
+
+body.present .slide .step:not(.shown):not(.swap){visibility:hidden}
+
+.bx-details{border-radius:8px;margin:.4em 0}
+.bx-details>summary{list-style:none;display:flex;align-items:center;gap:.7em;padding:.7em 1em;border-radius:8px;background:var(--c);color:var(--c-on);font-weight:700;cursor:pointer;user-select:none}
+.bx-details>summary::-webkit-details-marker{display:none}
+.bx-details>summary::after{content:"";margin-left:auto;width:.55em;height:.55em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.bx-details[open]>summary{border-radius:8px 8px 0 0}
+.bx-details[open]>summary::after{transform:rotate(45deg)}
+.bx-details-kind{font-size:.72em;letter-spacing:.1em;text-transform:uppercase;padding:.25em .6em;border-radius:4px;background:color-mix(in srgb,var(--c-on) 18%,transparent)}
+.bx-details-body{border:2px solid var(--c);border-top:0;border-radius:0 0 8px 8px;padding:.9em 1.1em;background:var(--panel)}
+.bx-details-body>*+*{margin-top:.8em}
+
+.bx-prompt{background:#fff;border:1px solid var(--rule);border-top:5px solid var(--c);border-radius:10px;padding:1em 1.2em 1.2em;box-shadow:0 2px 8px color-mix(in srgb,var(--ink) 7%,transparent)}
+.bx-prompt-head{display:flex;align-items:center;gap:.7em}
+.bx-prompt-head .bx-icon{width:2.2em;height:2.2em;stroke:var(--c-text)}
+.bx-prompt-head h3{font-size:1.05em}
+.bx-prompt p{margin:.5em 0 0}
+.bx-prompt ul{margin:.4em 0 0;padding-left:1.2em}
+.bx-prompt li{margin:.2em 0}
+.bx-prompt-label{font-weight:700;display:flex;align-items:center;gap:.5em}
+.bx-prompt-label .bx-icon{width:1.6em;height:1.6em;stroke:var(--c-text);flex:none}
+.bx-prompt .bx-code{margin-top:.4em}
+.bx-code.prompt pre{white-space:pre-wrap;padding-right:5em;font-family:var(--font-code)}
+
+.bx-panel{background:var(--panel);border-radius:8px;border-top:6px solid var(--c);padding:1em 1.3em 1.2em;box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 9%,transparent)}
+.bx-panel h3{font-size:1.15em;margin:.1em 0 .2em}
+.bx-panel-sub{margin:0 0 .6em;color:var(--muted)}
+.bx-panel-body{background:#fff;border-radius:6px;padding:1em}
+.bx-panel-body>*+*{margin-top:.8em}
+
+.bx-stepper{margin:.4em 0}
+.bx-stp-track,.bx-stp-nav{display:none}
+.bx-stepper.js .bx-stp-track{display:flex;position:relative;justify-content:space-between;margin:.2em 0 1em}
+.bx-stepper.js .bx-stp-track::before{content:"";position:absolute;top:1.15em;left:1.2em;right:1.2em;height:3px;background:var(--rule)}
+.bx-stp-node{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:.4em;background:none;border:0;cursor:pointer;font:inherit;color:var(--muted)}
+.bx-stp-node span{display:grid;place-items:center;width:2.3em;height:2.3em;border-radius:50%;background:#fff;border:3px solid var(--rule);font-weight:800}
+.bx-stp-node b{font-size:.82em;max-width:9em;line-height:1.25}
+.bx-stp-node.done span,.bx-stp-node.active span{background:var(--c);border-color:var(--c);color:var(--c-on)}
+.bx-stp-node.active span{box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 22%,transparent)}
+.bx-stp-node.active b{color:var(--c-text)}
+.bx-stepper.js .bx-stp-nav{display:flex;align-items:center;gap:.8em;margin-bottom:.8em}
+.bx-stp-nav button{font:700 .85em/1 var(--font-body);padding:.55em 1.1em;border-radius:6px;border:1px solid var(--rule);background:#fff;color:var(--ink);cursor:pointer}
+.bx-stp-nav button[disabled]{opacity:.4;cursor:default}
+.bx-stp-count{color:var(--muted);font-weight:700;font-size:.85em}
+.bx-stp-panel{background:#fff;border:1px solid var(--rule);border-left:6px solid var(--c);border-radius:10px;padding:1em 1.3em}
+.bx-stp-panel+.bx-stp-panel{margin-top:.8em}
+.bx-stp-panel h3{display:flex;align-items:center;gap:.6em;font-size:1.05em;margin-bottom:.4em}
+.bx-stp-n{display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:var(--c);color:var(--c-on);font-size:.85em}
+.bx-stepper.js .bx-stp-n{display:none}
+.bx-stp-panel p{margin:0}
+.bx-stp-panel ul{margin:.4em 0 0;padding-left:1.2em}
+.bx-stp-panel .bx-code{margin-top:.7em}
+/* Deck chrome: 1280x720 slide frame, cover/divider/agenda/closing slides,
+   present + overview modes, speaker notes, print-to-PDF. Colours and fonts come
+   only from theme variables. */
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--deck-bg);color:var(--ink);font-family:var(--font-body)}
+:root{--deck-bg:color-mix(in srgb,var(--ink) 12%,#fff)}
+
+.slide{position:relative;width:1280px;height:720px;overflow:hidden;background:var(--canvas);display:flex;flex-direction:column;padding:52px 72px 0}
+.slide .notes{display:none}
+
+/* content slides */
+.slide-head{flex:none;margin-bottom:26px}
+.slide-head .eyebrow{display:flex;align-items:center;gap:14px;margin:0 0 10px;font-size:15px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-text)}
+.slide-head .eyebrow::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--accent)}
+.slide-head h2{margin:0;font-family:var(--font-head);font-size:38px;line-height:1.15;font-weight:700;letter-spacing:-.01em;color:var(--ink);max-width:1080px}
+.slide-head .subtitle{margin:10px 0 0;font-size:21px;color:var(--muted)}
+.slide-body{flex:1;min-height:0;font-size:20px;overflow:hidden}
+.slide-body.centered{display:flex;flex-direction:column;justify-content:center}
+.slide-body.bx>*+*{margin-top:18px}
+.slide-foot{flex:none;height:64px;display:flex;align-items:center;gap:18px;font-size:13px;color:var(--muted);border-top:1px solid var(--rule);margin:0 -72px;padding:0 72px}
+.slide-foot .foot-text{flex:1}
+.slide-foot .page{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink)}
+.slide-foot .foot-logo{height:38px}
+
+/* motif + special slides */
+.motif{position:absolute;inset:0;width:1280px;height:720px;pointer-events:none}
+.slide.cover,.slide.closing{justify-content:center;padding:0 110px}
+.slide.cover .logo,.slide.closing .logo{position:absolute;top:44px;right:56px;height:96px}
+.slide.cover .eyebrow,.slide.divider .eyebrow{margin:0 0 18px;font-size:17px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-text)}
+.slide.cover h1,.slide.closing h1{position:relative;margin:0;max-width:900px;font-family:var(--font-head);font-size:64px;line-height:1.06;letter-spacing:-.02em;color:var(--ink)}
+.slide.cover .subtitle,.slide.closing .subtitle{position:relative;margin:22px 0 0;max-width:820px;font-size:26px;line-height:1.35;color:var(--muted)}
+.slide.cover .meta,.slide.closing .meta{position:relative;margin-top:44px;display:flex;gap:28px;font-size:18px;color:var(--ink)}
+.slide.cover .meta span+span::before,.slide.closing .meta span+span::before{content:"·";margin-right:28px;color:var(--accent)}
+
+.slide.divider{background:var(--ink);color:#fff;justify-content:center;padding:0 120px}
+.slide.divider .num{position:relative;font-family:var(--font-head);font-size:120px;font-weight:800;line-height:1;color:var(--accent)}
+.slide.divider h1{position:relative;margin:18px 0 0;font-family:var(--font-head);font-size:60px;line-height:1.08;max-width:900px}
+.slide.divider .subtitle{position:relative;margin:20px 0 0;font-size:24px;max-width:800px;color:color-mix(in srgb,#fff 78%,var(--ink))}
+.slide.divider .eyebrow{position:relative;color:var(--accent)}
+
+.slide.divider.light{background:var(--canvas);color:var(--ink)}
+.bar-title{border-left:7px solid var(--accent);padding:6px 0 6px 30px}
+.bar-title h1{margin:0;font-size:52px;color:var(--ink)}
+.slide.divider.light .subtitle{color:var(--muted)}
+.slide.divider.light .eyebrow{color:var(--accent-text)}
+
+/* statement: one idea, full-bleed (solid) or on the canvas (light) */
+.slide.statement{justify-content:center;padding:0 110px}
+.slide.statement.solid{background:var(--c);color:var(--c-on)}
+.statement-body{display:flex;align-items:center;gap:72px}
+.statement-body.center{flex-direction:column;text-align:center;gap:36px}
+.statement-body .bx-icon{display:block;width:220px;height:220px;stroke-width:1.1}
+.slide.statement.solid .bx-icon{stroke:var(--c-on)}
+.slide.statement.light .bx-icon{stroke:var(--c)}
+.statement-copy h1{margin:0;font-family:var(--font-head);font-size:58px;line-height:1.08;letter-spacing:-.01em}
+.statement-text{margin:20px 0 0;font-size:26px;line-height:1.4;max-width:820px}
+.statement-body.center .statement-text{margin-left:auto;margin-right:auto}
+.slide.statement.light h1{color:var(--c-text)}
+.slide.statement.light .statement-text{color:var(--ink)}
+.slide.statement.light .statement-copy{border-bottom:1px solid var(--rule);padding-bottom:40px;min-width:70%}
+.slide.statement.solid .statement-text{opacity:.92}
+
+/* cover presenter card */
+.presenter{position:relative;display:flex;align-items:center;gap:26px;margin-top:48px}
+.presenter img{width:112px;height:112px;border-radius:50%;object-fit:cover;border:4px solid var(--canvas);box-shadow:0 0 0 3px var(--accent)}
+.presenter b{display:block;font-size:24px;color:var(--accent-text)}
+.presenter span,.presenter a{display:block;font-size:17px;color:var(--ink);margin-top:4px}
+.presenter a{color:var(--muted);text-decoration:none}
+
+.agenda-list{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--rows),auto);grid-template-columns:repeat(var(--cols),1fr);gap:22px 56px;font-size:20px}
+.agenda-list li{display:flex;gap:20px;align-items:flex-start;border-top:1px solid var(--rule);padding-top:16px}
+.agenda-list .n{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--accent);color:var(--ink);font-weight:800;font-size:19px}
+.agenda-list h3{margin:4px 0 4px;font-family:var(--font-head);font-size:23px}
+.agenda-list p{margin:0;color:var(--muted);font-size:18px}
+
+.slide-body .bx-diagram{max-width:none}
+.slide-body .bx-diagram svg{max-height:var(--dg-h,22em)}
+
+/* fit + overflow check */
+.slide.overflowing{outline:6px solid #E00;outline-offset:-6px}
+.slide.overflowing::after{content:"OVERFLOW";position:absolute;top:8px;right:8px;background:#E00;color:#fff;font:700 12px/1 sans-serif;padding:5px 8px;border-radius:3px}
+
+/* present mode: one slide, scaled to the viewport */
+body.present{overflow:hidden;background:#000}
+body.present .slide{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--scale,1));transform-origin:center}
+body.present .slide.active{display:flex}
+
+/* overview mode: every slide, scaled to a grid */
+body.overview main{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:24px;padding:24px 24px 90px}
+body.overview .slide{zoom:var(--ov-zoom,.33);cursor:pointer;box-shadow:0 4px 18px rgb(0 0 0/.18)}
+body.overview .slide.active{outline:10px solid var(--accent);outline-offset:4px}
+
+/* controls + notes */
+.deck-controls{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:10px;background:color-mix(in srgb,var(--ink) 92%,transparent);color:#fff;z-index:20;font:600 13px/1 var(--font-body);opacity:0;transition:opacity .25s}
+body:hover .deck-controls,.deck-controls:focus-within,body.overview .deck-controls{opacity:1}
+.deck-controls button{font:inherit;color:inherit;background:transparent;border:1px solid rgb(255 255 255/.3);border-radius:6px;padding:7px 10px;cursor:pointer}
+.deck-controls button:hover{background:rgb(255 255 255/.12)}
+.deck-controls button[disabled]{opacity:.35;cursor:default}
+.deck-controls .counter{min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+.notes-panel{position:fixed;right:16px;bottom:72px;width:min(460px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:#fff;color:var(--ink);border-radius:10px;padding:16px 20px;box-shadow:0 10px 40px rgb(0 0 0/.35);z-index:21;font-size:16px;line-height:1.55}
+.notes-panel h3{margin:0 0 8px;font-family:var(--font-head);font-size:15px;color:var(--muted)}
+.notes-panel p{margin:.4em 0}
+
+@media print{
+  @page{size:1280px 720px;margin:0}
+  html,body{background:#fff}
+  body.present .slide,body.overview .slide,.slide{display:flex!important;position:relative!important;transform:none!important;left:auto;top:auto;zoom:1!important;break-after:page;box-shadow:none;outline:0}
+  body.overview main{display:block;padding:0}
+  .deck-controls,.notes-panel,.slide::after{display:none!important}
+}
+</style></head><body class="present"><main><section class="slide content" id="slide-1" aria-label="Dev&#x27;s FCR data feeds one traced agent, released as an App"><header class="slide-head"><p class="eyebrow">Architecture</p><h2>Dev's FCR data feeds one traced agent, released as an App</h2></header><div class="slide-body bx"><div class="bx-diagram" style="--dg-h:23.50em"><svg width="100%" viewBox="0 0 860 480" role="img" font-family="Aptos, &#x27;Segoe UI&#x27;, Helvetica, sans-serif" xmlns="http://www.w3.org/2000/svg"><title>FCR Curator architecture</title><desc>Prepare data feeds the agent&#x27;s tools; the agent runs as a Databricks App with Lakebase memory and MLflow tracing; it is evaluated, registered and released through acc to prd; the chat page calls it; monitoring comes next lecture.</desc><defs><marker id="dg-cb23c562-0" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#657585" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><rect x="28.0" y="3.9" width="248.0" height="460.3" rx="12" fill="#E7EAEC" stroke="#0E2841" stroke-width="1.6" stroke-dasharray="6 3"/><text x="152.0" y="20.0" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0E2841">① Prepare data · 01_fcr_pipeline · scheduled</text><rect x="306.0" y="11.0" width="248.0" height="453.2" rx="12" fill="none" stroke="#0E2841" stroke-width="1.6" stroke-dasharray="6 3"/><text x="430.0" y="27.1" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0E2841">Agent · Databricks App</text><rect x="584.0" y="12.2" width="109.0" height="300.1" rx="12" fill="#E7EAEC" stroke="#0E2841" stroke-width="1.6" stroke-dasharray="6 3"/><text x="638.5" y="28.4" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0E2841">② Evaluate &amp; release</text><rect x="584.0" y="344.3" width="109.0" height="111.5" rx="12" fill="#E7EAEC" stroke="#0E2841" stroke-width="1.6" stroke-dasharray="6 3"/><text x="638.5" y="360.5" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0E2841">③ Call the App</text><rect x="723.0" y="25.2" width="109.0" height="424.8" rx="12" fill="none" stroke="#7A8996" stroke-width="1.6" stroke-dasharray="6 3"/><text x="777.5" y="41.3" text-anchor="middle" font-size="11.2" font-weight="700" fill="#657585">④ Monitor · lecture 6</text><path d="M82.5 130.2 L82.5 200.3" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="82.5" y="165.3" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">PDFs</text><path d="M82.5 303.4 L82.5 374.7" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="82.5" y="339.1" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">chunks</text><path d="M128.0 411.3 L175.0 411.3" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="151.5" y="405.3" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">syncs</text><path d="M221.5 137.3 L221.5 206.2" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="221.5" y="171.8" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">exposes</text><path d="M267.0 252.4 L314.0 252.4" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="290.5" y="246.4" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">MCP</text><path d="M259.3 368.1 L317.0 302.1" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="288.1" y="335.1" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">search</text><path d="M454.0 86.3 L407.0 86.3" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="430.5" y="80.3" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">turn</text><path d="M360.5 130.2 L360.5 201.6" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)" marker-start="url(#dg-cb23c562-0)"/><text x="360.5" y="165.9" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">tool calls</text><path d="M396.7 129.5 L469.7 216.7" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)" marker-start="url(#dg-cb23c562-0)"/><text x="433.2" y="173.1" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">history</text><path d="M499.5 287.9 L499.5 366.4" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="499.5" y="327.1" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">spans</text><path d="M638.5 129.0 L638.5 200.3" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="638.5" y="164.7" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">then</text><path d="M596.4 202.0 L529.3 121.9" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="562.9" y="162.0" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">deploys</text><path d="M593.0 411.3 L546.0 411.3" fill="none" stroke="#657585" stroke-width="1.6" marker-end="url(#dg-cb23c562-0)"/><text x="569.5" y="405.3" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">calls · 👍</text><path d="M777.5 116.0 L777.5 221.7" fill="none" stroke="#657585" stroke-width="1.6" stroke-dasharray="6 3" marker-end="url(#dg-cb23c562-0)"/><text x="777.5" y="168.8" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">reads</text><path d="M777.5 282.1 L777.5 380.6" fill="none" stroke="#657585" stroke-width="1.6" stroke-dasharray="6 3" marker-end="url(#dg-cb23c562-0)"/><text x="777.5" y="331.3" text-anchor="middle" font-size="9.8" font-weight="600" fill="#657585" paint-order="stroke" stroke="#FFFFFF" stroke-width="4">updates</text><rect x="40.0" y="45.4" width="85.0" height="81.8" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="82.5" y="68.2" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Find &amp;</text><text x="82.5" y="84.9" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">download</text><text x="82.5" y="99.7" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">SerpAPI →</text><text x="82.5" y="113.9" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">UC volume</text><rect x="40.0" y="204.3" width="85.0" height="96.0" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="82.5" y="227.2" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Parse &amp;</text><text x="82.5" y="243.9" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">chunk</text><text x="82.5" y="258.7" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">dbt ·</text><text x="82.5" y="272.9" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">ai_parse_</text><text x="82.5" y="287.1" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">document</text><rect x="40.0" y="378.7" width="85.0" height="65.1" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="82.5" y="401.6" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Embed</text><text x="82.5" y="416.3" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">Unity</text><text x="82.5" y="430.6" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">Gateway</text><rect x="179.0" y="38.3" width="85.0" height="96.0" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="221.5" y="61.1" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">FCR</text><text x="221.5" y="77.8" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">register</text><text x="221.5" y="92.6" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">BMA</text><text x="221.5" y="106.8" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">register ×</text><text x="221.5" y="121.0" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">FCRs</text><rect x="179.0" y="210.2" width="85.0" height="84.3" rx="8" fill="#FFF4D1" stroke="#FFC000" stroke-width="2.2"/><text x="221.5" y="233.0" text-anchor="middle" font-size="12.1" font-weight="700" fill="#0E2841">Genie ·</text><text x="221.5" y="249.7" text-anchor="middle" font-size="12.1" font-weight="700" fill="#0E2841">UC</text><text x="221.5" y="266.4" text-anchor="middle" font-size="12.1" font-weight="700" fill="#0E2841">function</text><text x="221.5" y="281.2" text-anchor="middle" font-size="10.3" font-weight="400" fill="#856400">Managed MCP</text><rect x="179.0" y="370.4" width="85.0" height="81.8" rx="8" fill="#FFF4D1" stroke="#FFC000" stroke-width="2.2"/><text x="221.5" y="393.2" text-anchor="middle" font-size="12.1" font-weight="700" fill="#0E2841">Knowledge</text><text x="221.5" y="409.9" text-anchor="middle" font-size="12.1" font-weight="700" fill="#0E2841">base</text><text x="221.5" y="424.7" text-anchor="middle" font-size="10.3" font-weight="400" fill="#856400">Lakebase</text><text x="221.5" y="438.9" text-anchor="middle" font-size="10.3" font-weight="400" fill="#856400">pgvector</text><rect x="318.0" y="205.6" width="85.0" height="93.6" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="360.5" y="228.4" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Tools</text><text x="360.5" y="243.2" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">search ·</text><text x="360.5" y="257.4" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">extract ·</text><text x="360.5" y="271.6" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">details ·</text><text x="360.5" y="285.8" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">Genie</text><rect x="318.0" y="45.4" width="85.0" height="81.8" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="360.5" y="68.2" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Unity</text><text x="360.5" y="84.9" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Gateway</text><text x="360.5" y="99.7" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">gpt-oss-120b</text><text x="360.5" y="113.9" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">· tool loop</text><rect x="457.0" y="219.8" width="85.0" height="65.1" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="499.5" y="242.6" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Memory</text><text x="499.5" y="257.4" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">Lakebase</text><text x="499.5" y="271.6" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">sessions</text><rect x="457.0" y="53.8" width="85.0" height="65.1" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="499.5" y="76.6" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">AgentServer</text><text x="499.5" y="91.4" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">POST</text><text x="499.5" y="105.6" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">/responses</text><rect x="457.0" y="370.4" width="85.0" height="81.8" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="499.5" y="393.2" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">MLflow</text><text x="499.5" y="409.9" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Tracing</text><text x="499.5" y="424.7" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">UC trace</text><text x="499.5" y="438.9" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">tables</text><rect x="596.0" y="46.6" width="85.0" height="79.3" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="638.5" y="69.5" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Evaluate</text><text x="638.5" y="84.3" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">code checks</text><text x="638.5" y="98.5" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">+ LLM</text><text x="638.5" y="112.7" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">judges</text><rect x="596.0" y="204.3" width="85.0" height="96.0" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="638.5" y="227.2" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Register</text><text x="638.5" y="243.9" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">&amp; release</text><text x="638.5" y="258.7" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">acc →</text><text x="638.5" y="272.9" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">approve →</text><text x="638.5" y="287.1" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">prd · OIDC</text><rect x="596.0" y="378.7" width="85.0" height="65.1" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="638.5" y="401.6" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Chat page</text><text x="638.5" y="416.3" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">sources · 👍</text><text x="638.5" y="430.6" text-anchor="middle" font-size="10.3" font-weight="400" fill="#657585">👎</text><rect x="735.0" y="59.6" width="85.0" height="53.4" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="777.5" y="82.4" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Traces &amp;</text><text x="777.5" y="99.1" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">feedback</text><rect x="735.0" y="225.7" width="85.0" height="53.4" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="777.5" y="248.5" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Evaluate</text><text x="777.5" y="265.2" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">production</text><rect x="735.0" y="384.6" width="85.0" height="53.4" rx="8" fill="#FFFFFF" stroke="#7A8996" stroke-width="1.3"/><text x="777.5" y="407.4" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">Dashboard</text><text x="777.5" y="424.1" text-anchor="middle" font-size="12.1" font-weight="600" fill="#0E2841">&amp; alerts</text></svg></div></div><footer class="slide-foot"><span class="foot-text">FCR Curator · LLMOps with Databricks</span><span class="page">1</span></footer><aside class="notes"><p>Data is prepared once, in dev, by 01_fcr_pipeline and promoted to acc and prd (05_fcr_promote_data). The agent runs as a Databricks App in each environment, its tools reached through Lakebase pgvector and two managed MCP servers (Genie and the get_fcr_details UC function). Every turn is traced to Unity Catalog. Releases evaluate first, register the agent, then deploy acc and, after approval, prd, signing in with GitHub OIDC. Monitoring is lecture 6.</p></aside></section></main><nav class="deck-controls" aria-label="Deck controls"><button data-act="prev" aria-label="Previous slide">←</button><span class="counter"></span><button data-act="next" aria-label="Next slide">→</button><button data-act="mode">Overview</button><button data-act="notes">Notes</button><button data-act="full">Full screen</button></nav><aside class="notes-panel" hidden></aside><script>// Deck runtime: keyboard/touch navigation, present + overview modes, speaker
+// notes, auto-fit of dense slides, and an overflow check (?check in the URL).
+(() => {
+  const body = document.body;
+  const slides = [...document.querySelectorAll('.slide')];
+  const counter = document.querySelector('.deck-controls .counter');
+  const prevBtn = document.querySelector('[data-act="prev"]');
+  const nextBtn = document.querySelector('[data-act="next"]');
+  const notesPanel = document.querySelector('.notes-panel');
+  const checking = new URLSearchParams(location.search).has('check');
+  const MIN_BODY_PX = 14;
+  let index = 0;
+
+  const fromHash = () => {
+    const match = location.hash.match(/slide-(\d+)/);
+    return match ? Math.min(slides.length, Math.max(1, +match[1])) - 1 : 0;
+  };
+
+  function scale() {
+    document.documentElement.style.setProperty('--scale', Math.min(innerWidth / 1280, innerHeight / 720));
+    const cols = Math.max(1, Math.floor((innerWidth - 24) / (420 + 24)));
+    const colWidth = (innerWidth - 48 - (cols - 1) * 24) / cols;
+    document.documentElement.style.setProperty('--ov-zoom', colWidth / 1280);
+  }
+
+  // Shrink a dense slide's body text step by step until it fits; flag what still overflows.
+  function fit(slide) {
+    const bodyEl = slide.querySelector('.slide-body');
+    if (!bodyEl) return;
+    const wasHidden = getComputedStyle(slide).display === 'none';
+    if (wasHidden) slide.style.display = 'flex';
+    let size = parseFloat(getComputedStyle(bodyEl).fontSize);
+    while (bodyEl.scrollHeight > bodyEl.clientHeight + 1 && size > MIN_BODY_PX) {
+      size -= 1;
+      bodyEl.style.fontSize = `${size}px`;
+    }
+    const over = bodyEl.scrollHeight > bodyEl.clientHeight + 1 || bodyEl.scrollWidth > bodyEl.clientWidth + 1;
+    slide.classList.toggle('overflowing', over && checking);
+    if (over) console.warn(`Slide ${slides.indexOf(slide) + 1} overflows its body area.`);
+    if (wasHidden) slide.style.display = '';
+  }
+
+  function renderNotes() {
+    if (notesPanel.hidden) return;
+    const slide = slides[index];
+    const notes = slide.querySelector('.notes');
+    notesPanel.innerHTML = `<h3>${index + 1}. ${slide.getAttribute('aria-label') || ''}</h3>`;
+    if (notes && notes.innerHTML.trim()) notesPanel.insertAdjacentHTML('beforeend', notes.innerHTML);
+    else notesPanel.insertAdjacentHTML('beforeend', '<p>No speaker notes for this slide.</p>');
+  }
+
+  function show(i, { scroll = true } = {}) {
+    index = Math.max(0, Math.min(i, slides.length - 1));
+    slides.forEach((s, n) => s.classList.toggle('active', n === index));
+    counter.textContent = `${index + 1} / ${slides.length}`;
+    prevBtn.disabled = index === 0;
+    nextBtn.disabled = index === slides.length - 1 && steps(index).every((el) => el.classList.contains('shown'));
+    history.replaceState(null, '', `${location.search}#slide-${index + 1}`);
+    if (scroll && body.classList.contains('overview')) slides[index].scrollIntoView({ block: 'nearest' });
+    renderNotes();
+  }
+
+  function setMode(mode) {
+    body.classList.toggle('present', mode === 'present');
+    body.classList.toggle('overview', mode === 'overview');
+    document.querySelector('[data-act="mode"]').textContent = mode === 'present' ? 'Overview' : 'Present';
+    show(index);
+  }
+
+  // Build steps: elements with .step are revealed one keypress at a time in present mode.
+  const steps = (i) => [...slides[i].querySelectorAll('.step')];
+  const setSteps = (i, shown) => steps(i).forEach((el) => el.classList.toggle('shown', shown));
+
+  function forward() {
+    const hidden = steps(index).find((el) => !el.classList.contains('shown'));
+    if (hidden && body.classList.contains('present')) return hidden.classList.add('shown');
+    if (index < slides.length - 1) { setSteps(index + 1, false); show(index + 1); }
+  }
+
+  function back() {
+    const shown = steps(index).filter((el) => el.classList.contains('shown'));
+    if (shown.length && body.classList.contains('present')) return shown.at(-1).classList.remove('shown');
+    if (index > 0) { setSteps(index - 1, true); show(index - 1); }
+  }
+
+  const actions = {
+    prev: back,
+    next: forward,
+    mode: () => setMode(body.classList.contains('present') ? 'overview' : 'present'),
+    notes: () => { notesPanel.hidden = !notesPanel.hidden; renderNotes(); },
+    full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
+  };
+
+  document.querySelector('.deck-controls').addEventListener('click', (e) => {
+    const act = e.target.closest('button')?.dataset.act;
+    if (act) actions[act]();
+  });
+  slides.forEach((s, n) => s.addEventListener('click', () => {
+    if (body.classList.contains('overview')) { index = n; setMode('present'); }
+  }));
+
+  addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea, [contenteditable]')) return;
+    // Space/Enter on a focused control (copy, stepper, <details>) belongs to that control.
+    if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('button, summary, a')) return;
+    const keys = {
+      ArrowRight: 'next', ArrowDown: 'next', PageDown: 'next', ' ': 'next',
+      ArrowLeft: 'prev', ArrowUp: 'prev', PageUp: 'prev',
+      o: 'mode', O: 'mode', n: 'notes', N: 'notes', f: 'full', F: 'full',
+    };
+    if (e.key === 'Home') { e.preventDefault(); return show(0); }
+    if (e.key === 'End') { e.preventDefault(); return show(slides.length - 1); }
+    const act = keys[e.key];
+    if (act) { e.preventDefault(); actions[act](); }
+  });
+
+  let touchX = null;
+  addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchend', (e) => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) actions[dx < 0 ? 'next' : 'prev']();
+    touchX = null;
+  });
+
+  addEventListener('resize', scale);
+  addEventListener('hashchange', () => show(fromHash(), { scroll: false }));
+  scale();
+  index = fromHash();
+  const settle = () => { slides.forEach(fit); setMode(checking ? 'overview' : 'present'); };
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(settle);
+})();
+</script></body></html>

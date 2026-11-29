@@ -52,6 +52,7 @@ and every citation opens the PDF at the cited page. The design, and what we foun
 | [08 Agent](docs/08-agent.md) | The agent's tools, orchestration and session memory in Lakebase |
 | [09 Tracing](docs/09-tracing.md) | Traces in Unity Catalog, who can write them, and the traced agent |
 | [10 Evaluation](docs/10-evaluation.md) | Evaluation cases, scorers and results |
+| [11 The agent as a Databricks App](docs/11-app.md) | The App, its permissions, the chat page, and the acc → prd release |
 
 ## Quick start
 
@@ -102,17 +103,30 @@ databricks bundle run fcr_tracing -t dev                                  # 4.0 
 databricks bundle run fcr_tracing -t dev --only log_register --params register=false   # evaluate only
 ```
 
+Serve it as a Databricks App: deploy, call and stop it in dev, or keep it running to use its chat page
+([11 The agent as a Databricks App](docs/11-app.md)). acc and prd are released by the `cd` workflow
+(**Actions → cd → Run workflow** from `main`), through GitHub OIDC, prd after approval:
+
+```bash
+databricks bundle run fcr_app -t dev                                   # deploy, call, check the trace, stop
+databricks bundle run fcr_app -t dev --params keep_running=true        # leave it up; stop it from Compute > Apps
+```
+
 ## Project layout
 
 ```text
 src/fcr_curator/     the package: search planning, sources, curation, downloads, chunking, gateway, Lakebase, search, agent
+src/agent_server/    the Databricks App: AgentServer at /responses, the chat page, feedback to MLflow
 notebooks/
   01_ingestion/      search_fcrs (SerpAPI and pages), download_fcrs
   02_retrieval/      sync to Lakebase, search walkthrough, UI search queries (search_examples.sql)
   03_agent/          the agent's setup checks (UC function, Genie, tools, memory) and the agent itself
-  04_tracing/        UC trace setup and grants, the tracing APIs, and the traced agent
+  04_tracing/        UC trace setup and grants, the tracing APIs, the traced agent, evaluation and registration
+  05_app/            deploy, call and stop the App; promote dev's data to acc and prd
 dbt/                 dbt project (own environment): BMA seeds, search plan, curation, parsing, chunking, embeddings
-resources/           the bundle's jobs and Genie space
+resources/           the bundle's jobs (01 to 06, in the order they run), the App and the Genie space
+.github/workflows/   CI (pre-commit, pytest) and CD (acc, then prd after approval, through GitHub OIDC)
+presentations/       the architecture slide (html-deck)
 tests/               unit tests, one file per module
 docs/                design and findings
 databricks.yml       bundle targets dev, acc and prd
