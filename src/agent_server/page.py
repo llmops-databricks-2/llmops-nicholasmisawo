@@ -1,17 +1,21 @@
-"""The App's chat page: a conversation with the agent in the browser, each answer formatted and cited.
+"""The App's chat page: conversations with the agent in the browser, each answer formatted, sourced and rated.
 
-The browser is already signed in to the App through Databricks, so the page calls /responses on the same
-origin with no token. A conversation is one session: the agent loads its history from Lakebase memory, so a
-follow-up can build on earlier answers. "New conversation" starts a new session. The conversation is kept in
-the tab's sessionStorage, so reloading the page (needed when the App restarts and its sign-in lapses) keeps it.
+The browser is already signed in to the App through Databricks, so the page calls the App on the same origin
+with no token.
 
-Each answer is shown as formatted Markdown (tables, headings, lists), with any maths typeset. Citations are
-links to the FCR page, and "Pages read" lists the pages the agent read, from its extract_fcr_content calls.
-Model output is sanitised (DOMPurify) before it's put in the page. The libraries are loaded from cdnjs at
-pinned versions.
+- **Conversations.** Each is one session: the agent loads its history from Lakebase memory, so a follow-up
+  builds on earlier answers. The side panel lists this browser's conversations (kept in localStorage) to
+  switch between, start or delete; the panel folds away with the ☰ button.
+- **Answers** are formatted Markdown (tables, headings, lists) with maths typeset, sanitised by DOMPurify.
+- **Sources** under an answer link each figure to the FCR page it came from, so it can be checked: the pages
+  the agent read (extract_fcr_content), and any page a search returned whose passage states a figure that's
+  in the answer (search_fcr). The model doesn't always link its own citations; these are always shown.
+- **Copy** puts the answer's Markdown on the clipboard. **Thumbs up or down** is sent to /feedback and
+  recorded in MLflow on the answer's trace, whose id /responses returns when asked (x-mlflow-return-trace-id).
 
 When Databricks answers instead of the App (an HTML page, a 401 when the sign-in has lapsed, a 503 while the
-App starts), the page says what to do rather than failing to read the reply.
+App starts), the page says what to do rather than failing to read the reply. Libraries come from cdnjs at
+pinned versions.
 """
 
 ASK_PAGE = r"""<!doctype html>
@@ -26,30 +30,51 @@ ASK_PAGE = r"""<!doctype html>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
 <style>
   :root {
-    --bg: #f6f7f9; --surface: #ffffff; --text: #1d2330; --muted: #5d6576; --line: #dfe3ea;
+    --bg: #f6f7f9; --surface: #ffffff; --panel: #eef1f5; --text: #1d2330; --muted: #5d6576; --line: #dfe3ea;
     --accent: #1f5fae; --accent-soft: #e8f0fb; --head: #eef1f5; --zebra: #fafbfc; --user: #1f5fae;
-    --user-text: #ffffff; --danger: #c0392b;
+    --user-text: #ffffff; --danger: #c0392b; --good: #2e7d4f;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #12151b; --surface: #1a1e26; --text: #e6e9ef; --muted: #9aa3b2; --line: #2c323d;
+      --bg: #12151b; --surface: #1a1e26; --panel: #161a21; --text: #e6e9ef; --muted: #9aa3b2; --line: #2c323d;
       --accent: #7fb0ec; --accent-soft: #1e2a3b; --head: #222833; --zebra: #1d222b; --user: #2b5d9b;
-      --user-text: #ffffff; --danger: #ef7b6e;
+      --user-text: #ffffff; --danger: #ef7b6e; --good: #6fcf97;
     }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column;
-    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .app { display: flex; height: 100%; }
+
+  /* Side panel of conversations */
+  aside {
+    width: 17rem; flex: none; background: var(--panel); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; transition: margin-left .2s;
   }
+  .app.collapsed aside { margin-left: -17rem; }
+  .side-top { padding: .75rem; display: flex; gap: .5rem; }
+  .side-top button { flex: 1; }
+  .side-label { padding: .25rem .9rem; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  #conversations { list-style: none; margin: 0; padding: 0 .5rem .75rem; overflow-y: auto; flex: 1; }
+  .conversation {
+    display: flex; align-items: center; gap: .25rem; border-radius: 8px; padding: .45rem .6rem; cursor: pointer;
+    font-size: 14px;
+  }
+  .conversation:hover { background: var(--accent-soft); }
+  .conversation.current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .conversation .title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .conversation .delete { visibility: hidden; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; }
+  .conversation:hover .delete { visibility: visible; }
+
+  /* Chat column */
+  .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   header { background: var(--surface); border-bottom: 1px solid var(--line); }
-  .bar { max-width: 52rem; margin: 0 auto; padding: .75rem 1rem; display: flex; gap: 1rem; align-items: center; }
+  .bar { max-width: 52rem; margin: 0 auto; padding: .7rem 1rem; display: flex; gap: .75rem; align-items: center; }
   .bar h1 { font-size: 1.05rem; margin: 0; flex: 1; }
   .bar .session { font-size: 12px; color: var(--muted); }
   .bar .session code { background: var(--head); padding: .1rem .35rem; border-radius: 4px; }
-  .ghost {
-    font: inherit; font-size: 13px; padding: .35rem .8rem; border-radius: 8px; cursor: pointer;
+  .icon-button, .ghost {
+    font: inherit; font-size: 13px; padding: .35rem .7rem; border-radius: 8px; cursor: pointer;
     background: transparent; color: var(--accent); border: 1px solid var(--line);
   }
   #thread { flex: 1; overflow-y: auto; }
@@ -67,10 +92,7 @@ ASK_PAGE = r"""<!doctype html>
   .message.user { justify-content: flex-end; }
   .bubble { max-width: 85%; padding: .6rem .9rem; border-radius: 14px; }
   .user .bubble { background: var(--user); color: var(--user-text); border-bottom-right-radius: 4px; white-space: pre-wrap; }
-  .agent .bubble {
-    background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; max-width: 100%;
-    width: 100%;
-  }
+  .agent .bubble { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; width: 100%; max-width: 100%; }
   .answer > :first-child { margin-top: 0; }
   .answer > :last-child { margin-bottom: 0; }
   .answer h1, .answer h2, .answer h3 { font-size: 1.02rem; margin: 1rem 0 .4rem; }
@@ -85,9 +107,18 @@ ASK_PAGE = r"""<!doctype html>
   .sources { margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--line); font-size: 13.5px; }
   .sources h4 { margin: 0 0 .25rem; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   .sources ul { margin: 0; padding-left: 1.1rem; }
-  .sources a { color: var(--accent); }
-  .meta { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .4rem; font-size: 12px; color: var(--muted); }
+  .sources a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  .sources .states { color: var(--muted); }
+  .footer-row { margin-top: .6rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: 12px; color: var(--muted); }
   .chip { background: var(--accent-soft); color: var(--accent); padding: .05rem .5rem; border-radius: 999px; }
+  .actions { margin-left: auto; display: flex; gap: .25rem; }
+  .action {
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 7px;
+    padding: .15rem .5rem; cursor: pointer; font: inherit; font-size: 13px;
+  }
+  .action:hover { color: var(--accent); border-color: var(--accent); }
+  .action.chosen { color: var(--good); border-color: var(--good); }
+  .action:disabled { cursor: default; }
   .error { color: var(--danger); }
   .error a { color: var(--danger); font-weight: 600; }
   .typing { display: inline-flex; gap: .3rem; align-items: center; color: var(--muted); font-size: 14px; }
@@ -101,37 +132,49 @@ ASK_PAGE = r"""<!doctype html>
     background: var(--bg); border: 1px solid var(--line); border-radius: 10px; resize: none;
   }
   textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #send {
-    font: inherit; font-weight: 600; padding: .6rem 1.2rem; border-radius: 10px; border: 0;
-    background: var(--accent); color: #fff; cursor: pointer;
-  }
+  #send { font: inherit; font-weight: 600; padding: .6rem 1.2rem; border-radius: 10px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
   #send:disabled { opacity: .55; cursor: wait; }
   .hint { max-width: 52rem; margin: -.4rem auto 0; padding: 0 1rem .6rem; font-size: 12px; color: var(--muted); }
+  @media (max-width: 760px) {
+    aside { position: fixed; z-index: 5; height: 100%; box-shadow: 0 0 24px #0004; }
+    .bar .session { display: none; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <h1>Financial Condition Reporting Agent</h1>
-    <span class="session">Session <code id="session"></code></span>
-    <button class="ghost" id="new">New conversation</button>
+<div class="app" id="app">
+  <aside>
+    <div class="side-top"><button class="ghost" id="new">＋ New conversation</button></div>
+    <div class="side-label">Conversations</div>
+    <ul id="conversations"></ul>
+  </aside>
+  <div class="chat">
+    <header>
+      <div class="bar">
+        <button class="icon-button" id="toggle" title="Show or hide conversations">☰</button>
+        <h1>Financial Condition Reporting Agent</h1>
+        <span class="session">Session <code id="session"></code></span>
+      </div>
+    </header>
+    <main id="thread"><div class="messages" id="messages"></div></main>
+    <footer>
+      <form class="composer" id="ask">
+        <textarea id="question" rows="1" placeholder="Ask about an insurer's FCR…" required></textarea>
+        <button id="send">Send</button>
+      </form>
+      <div class="hint">Enter to send · Shift+Enter for a new line · follow-ups build on earlier answers in this conversation</div>
+    </footer>
   </div>
-</header>
-<main id="thread"><div class="messages" id="messages"></div></main>
-<footer>
-  <form class="composer" id="ask">
-    <textarea id="question" rows="1" placeholder="Ask about an insurer's FCR…" required></textarea>
-    <button id="send">Send</button>
-  </form>
-  <div class="hint">Enter to send · Shift+Enter for a new line · follow-ups build on earlier answers in this conversation</div>
-</footer>
+</div>
 <script>
-  const STORE = "fcr-agent-conversation";
+  const STORE = "fcr-agent-conversations";
   const SUGGESTIONS = [
     "How did Wilton Re's solvency compare with its enhanced capital requirement in 2024?",
     "How many listed insurers have no FCR yet, by licence class?",
     "Which Class 4 insurers have an FCR for 2024?",
   ];
+  // A figure as FCRs print it (1,757.3 or 717.1 or 142%): what a source passage must state to back the answer
+  const FIGURE = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,}%/g;
 
   DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener"); }
@@ -160,19 +203,40 @@ ASK_PAGE = r"""<!doctype html>
       katex.renderToString(maths[i].tex, { displayMode: maths[i].display, throwOnError: false }));
   }
 
-  // The pages the agent read: its extract_fcr_content results, in the order it read them.
-  function pagesRead(output) {
+  function toolOutputs(output, toolName) {
     const names = {};
     output.filter((item) => item.type === "function_call").forEach((item) => { names[item.call_id] = item.name; });
+    return output.filter((item) => item.type === "function_call_output" && names[item.call_id] === toolName)
+      .map((item) => { try { return JSON.parse(item.output); } catch (_) { return null; } })
+      .filter((parsed) => parsed && !parsed.error);
+  }
+
+  function pageLabel(passage) {
+    return `${passage.insurer} ${passage.reporting_year} FCR, p. ${passage.page}`;
+  }
+
+  // The pages the agent read: its extract_fcr_content results, in the order it read them.
+  function pagesRead(output) {
     const pages = new Map();
-    output.filter((item) => item.type === "function_call_output" && names[item.call_id] === "extract_fcr_content")
-      .forEach((item) => {
-        try {
-          const page = JSON.parse(item.output);
-          if (page.citation_url) pages.set(page.citation_url, `${page.insurer} ${page.reporting_year} FCR, p. ${page.page}`);
-        } catch (_) { /* a tool error, not a page */ }
-      });
+    toolOutputs(output, "extract_fcr_content").forEach((page) => {
+      if (page.citation_url) pages.set(page.citation_url, pageLabel(page));
+    });
     return [...pages];
+  }
+
+  // Sources for checking the answer: pages read, plus search passages that state one of the answer's figures.
+  function sourcesFor(output, answer) {
+    const sources = new Map(pagesRead(output).map(([url, label]) => [url, { label, figures: [] }]));
+    const figures = [...new Set((answer.replace(/[   ]/g, "").match(FIGURE) || []))];
+    toolOutputs(output, "search_fcr").flat().forEach((passage) => {
+      if (!passage || !passage.citation_url) return;
+      const stated = figures.filter((figure) => (passage.excerpt || "").includes(figure));
+      if (!stated.length) return;
+      const source = sources.get(passage.citation_url) || { label: pageLabel(passage), figures: [] };
+      source.figures = [...new Set([...source.figures, ...stated])];
+      sources.set(passage.citation_url, source);
+    });
+    return [...sources].map(([url, source]) => [url, source.label, source.figures]);
   }
 
   function toolsUsed(output) {
@@ -193,26 +257,55 @@ ASK_PAGE = r"""<!doctype html>
       "question took too long. Check it's running under Compute → Apps, then ask again.";
   }
 
-  // The conversation: a session id and its messages, kept in this tab across reloads.
-  function loadConversation() {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(STORE));
-      if (saved && saved.session && Array.isArray(saved.messages)) return saved;
-    } catch (_) { /* storage blocked or empty: start fresh */ }
-    return { session: "ui-" + crypto.randomUUID(), messages: [] };
+  // Every conversation in this browser, and which is open, kept across reloads.
+  function newConversation() {
+    return { session: "ui-" + crypto.randomUUID(), title: "New conversation", updated: Date.now(), messages: [] };
   }
-  function saveConversation() {
-    try { sessionStorage.setItem(STORE, JSON.stringify(conversation)); } catch (_) { /* storage blocked */ }
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE));
+      if (saved && saved.conversations && saved.conversations[saved.current]) return saved;
+    } catch (_) { /* storage blocked or empty: start fresh */ }
+    const first = newConversation();
+    return { current: first.session, conversations: { [first.session]: first } };
+  }
+  function saveState() {
+    try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (_) { /* storage blocked */ }
   }
 
-  let conversation = loadConversation();
+  let state = loadState();
+  const current = () => state.conversations[state.current];
+  const app = document.getElementById("app");
   const thread = document.getElementById("thread");
   const list = document.getElementById("messages");
   const form = document.getElementById("ask");
   const textarea = document.getElementById("question");
   const send = document.getElementById("send");
 
-  function scrollToEnd() { thread.scrollTop = thread.scrollHeight; }
+  function renderSidebar() {
+    const items = document.getElementById("conversations");
+    items.replaceChildren();
+    Object.values(state.conversations).sort((a, b) => b.updated - a.updated).forEach((conversation) => {
+      const item = document.createElement("li");
+      item.className = "conversation" + (conversation.session === state.current ? " current" : "");
+      item.innerHTML = '<span class="title"></span><button class="delete" title="Delete conversation">×</button>';
+      item.querySelector(".title").textContent = conversation.title;
+      item.title = conversation.title;
+      item.addEventListener("click", () => { state.current = conversation.session; saveState(); render(); });
+      item.querySelector(".delete").addEventListener("click", (event) => {
+        event.stopPropagation();
+        delete state.conversations[conversation.session];
+        if (!Object.keys(state.conversations).length || state.current === conversation.session) {
+          const remaining = Object.values(state.conversations).sort((a, b) => b.updated - a.updated);
+          const next = remaining[0] || newConversation();
+          state.conversations[next.session] = next;
+          state.current = next.session;
+        }
+        saveState(); render();
+      });
+      items.append(item);
+    });
+  }
 
   function welcome() {
     const box = document.createElement("div");
@@ -237,6 +330,41 @@ ASK_PAGE = r"""<!doctype html>
     return row;
   }
 
+  function actionButton(label, title, onClick) {
+    const button = document.createElement("button");
+    button.className = "action"; button.type = "button"; button.textContent = label; button.title = title;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  async function copyAnswer(message, button) {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      button.textContent = "✓ Copied";
+    } catch (_) {
+      button.textContent = "Copy failed";
+    }
+    setTimeout(() => { button.textContent = "⧉ Copy"; }, 1500);
+  }
+
+  async function sendFeedback(message, value) {
+    if (!message.traceId || message.feedback) return;
+    message.feedback = value;
+    saveState(); render();
+    try {
+      const response = await fetch("feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trace_id: message.traceId, value }),
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+    } catch (error) {
+      message.feedback = null;
+      message.feedbackError = "Feedback wasn't recorded: " + error.message;
+      saveState(); render();
+    }
+  }
+
   function agentMessage(message) {
     const row = document.createElement("div");
     row.className = "message agent";
@@ -259,53 +387,85 @@ ASK_PAGE = r"""<!doctype html>
       return row;
     }
     answer.innerHTML = renderAnswer(message.text);
-    if (message.pages && message.pages.length) {
+
+    if (message.sources && message.sources.length) {
       const sources = document.createElement("div");
       sources.className = "sources";
-      sources.innerHTML = "<h4>Pages read</h4><ul></ul>";
-      message.pages.forEach(([url, label]) => {
+      sources.innerHTML = "<h4>Sources</h4><ul></ul>";
+      message.sources.forEach(([url, label, figures]) => {
         const link = document.createElement("a");
         link.href = url; link.target = "_blank"; link.rel = "noopener"; link.textContent = label;
-        const item = document.createElement("li"); item.append(link);
+        const item = document.createElement("li");
+        item.append(link);
+        if (figures && figures.length) {
+          const states = document.createElement("span");
+          states.className = "states"; states.textContent = ` · states ${figures.join(", ")}`;
+          item.append(states);
+        }
         sources.querySelector("ul").append(item);
       });
       bubble.append(sources);
     }
-    const meta = document.createElement("div");
-    meta.className = "meta";
+
+    const footer = document.createElement("div");
+    footer.className = "footer-row";
     [`${message.seconds} s`, ...(message.tools || [])].forEach((label, i) => {
       const chip = document.createElement("span");
       if (i > 0) chip.className = "chip";
       chip.textContent = label;
-      meta.append(chip);
+      footer.append(chip);
     });
-    bubble.append(meta);
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const copy = actionButton("⧉ Copy", "Copy the answer", () => copyAnswer(message, copy));
+    actions.append(copy);
+    if (message.traceId) {
+      [["up", "👍", "This answer helped"], ["down", "👎", "This answer didn't help"]].forEach(([value, label, title]) => {
+        const button = actionButton(label, title, () => sendFeedback(message, value));
+        if (message.feedback === value) button.classList.add("chosen");
+        button.disabled = Boolean(message.feedback);
+        actions.append(button);
+      });
+    }
+    footer.append(actions);
+    bubble.append(footer);
+    if (message.feedback || message.feedbackError) {
+      const note = document.createElement("div");
+      note.className = message.feedbackError ? "footer-row error" : "footer-row";
+      note.textContent = message.feedbackError || "Thanks: your feedback is recorded on this answer's trace in MLflow.";
+      bubble.append(note);
+    }
     return row;
   }
 
   function render() {
+    renderSidebar();
+    const conversation = current();
     document.getElementById("session").textContent = conversation.session;
     list.replaceChildren();
     if (!conversation.messages.length) list.append(welcome());
     conversation.messages.forEach((message) => {
       list.append(message.role === "user" ? userMessage(message.text) : agentMessage(message));
     });
-    scrollToEnd();
+    thread.scrollTop = thread.scrollHeight;
   }
 
   async function ask(question) {
     if (!question || send.disabled) return;
+    const conversation = current();
+    if (!conversation.messages.length) conversation.title = question.length > 60 ? question.slice(0, 57) + "…" : question;
     conversation.messages.push({ role: "user", text: question });
     const reply = { role: "agent", pending: true };
     conversation.messages.push(reply);
+    conversation.updated = Date.now();
     textarea.value = ""; textarea.style.height = "";
     send.disabled = true;
-    render();
+    saveState(); render();
     const started = Date.now();
     try {
       const response = await fetch("responses", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-mlflow-return-trace-id": "true" },
         body: JSON.stringify({
           input: [{ role: "user", content: question }],
           custom_inputs: { session_id: conversation.session, request_id: "req-" + crypto.randomUUID() },
@@ -318,12 +478,14 @@ ASK_PAGE = r"""<!doctype html>
           : unavailableMessage(response.status);
         reply.reload = response.status === 401 || response.status === 403;
       } else {
-        const output = (await response.json()).output || [];
+        const body = await response.json();
+        const output = body.output || [];
         reply.text = output.filter((item) => item.type === "message")
           .flatMap((item) => item.content || []).filter((part) => part.type === "output_text")
           .map((part) => part.text).join("\n");
-        reply.pages = pagesRead(output);
+        reply.sources = sourcesFor(output, reply.text);
         reply.tools = toolsUsed(output);
+        reply.traceId = (body.metadata || {}).trace_id || null;
       }
     } catch (error) {
       reply.error = "The request didn't reach the App: " + error;
@@ -331,8 +493,7 @@ ASK_PAGE = r"""<!doctype html>
       delete reply.pending;
       reply.seconds = ((Date.now() - started) / 1000).toFixed(0);
       send.disabled = false;
-      saveConversation();
-      render();
+      saveState(); render();
       textarea.focus();
     }
   }
@@ -346,11 +507,15 @@ ASK_PAGE = r"""<!doctype html>
     textarea.style.height = Math.min(textarea.scrollHeight, 160) + "px";
   });
   document.getElementById("new").addEventListener("click", () => {
-    conversation = { session: "ui-" + crypto.randomUUID(), messages: [] };
-    saveConversation();
-    render();
+    const empty = Object.values(state.conversations).find((conversation) => !conversation.messages.length);
+    const conversation = empty || newConversation();
+    state.conversations[conversation.session] = conversation;
+    state.current = conversation.session;
+    saveState(); render();
     textarea.focus();
   });
+  document.getElementById("toggle").addEventListener("click", () => app.classList.toggle("collapsed"));
+  if (window.matchMedia("(max-width: 760px)").matches) app.classList.add("collapsed");
 
   render();
   textarea.focus();

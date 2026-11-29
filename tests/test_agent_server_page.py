@@ -26,9 +26,15 @@ def test_page_loads_libraries_at_pinned_versions() -> None:
 
 
 def test_page_keeps_one_conversation_per_session_across_reloads() -> None:
-    """A conversation is one session id, sent with every question and kept in the tab, so follow-ups build on it."""
+    """A conversation is one session id, sent with every question and kept in the browser, so follow-ups build on it."""
     assert "custom_inputs: { session_id: conversation.session" in ASK_PAGE
-    assert "sessionStorage" in ASK_PAGE
+    assert "localStorage" in ASK_PAGE
+
+
+def test_page_asks_for_each_answers_trace_id_to_attach_feedback() -> None:
+    """Thumbs up and down need the answer's trace, which /responses returns only when asked."""
+    assert '"x-mlflow-return-trace-id": "true"' in ASK_PAGE
+    assert 'fetch("feedback"' in ASK_PAGE
 
 
 def test_page_tells_the_user_to_reload_when_the_apps_sign_in_lapses() -> None:
