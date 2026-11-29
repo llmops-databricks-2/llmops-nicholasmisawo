@@ -29,7 +29,7 @@
 resources:
   jobs:
     fcr_pipeline:
-      name: fcr_pipeline-${bundle.target}
+      name: 01_fcr_pipeline-${bundle.target}  # Numbered in run order; the key stays, keeping its run history
       # One run at a time: every run writes the same tables, so a second start queues until the first ends
       max_concurrent_runs: 1
       schedule:

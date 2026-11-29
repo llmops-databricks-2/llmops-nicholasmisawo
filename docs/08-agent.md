@@ -143,7 +143,7 @@ look facts up again.
 
 ## The `fcr_agent` job
 
-Four independent tasks, run in parallel (`resources/fcr_agent.job.yml`):
+Four independent tasks, run in parallel (`resources/02_fcr_agent.job.yml`):
 
 | Task | Sets up and checks |
 |---|---|
