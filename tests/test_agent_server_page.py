@@ -8,9 +8,8 @@ from agent_server.page import ASK_PAGE
 def test_page_names_the_agent_and_explains_the_session_id() -> None:
     """The page is titled for what the agent does, and says where its traces go."""
     assert "<title>Financial Condition Reporting Agent</title>" in ASK_PAGE
-    assert "Ask questions about the Financial Condition Reports of Bermuda insurers and reinsurers." in " ".join(
-        ASK_PAGE.split()
-    )
+    assert "Ask questions about the Financial Condition Reports of Bermuda insurers and " in ASK_PAGE
+    assert "reinsurers. Each answer is traced in MLflow; the session id above finds this conversation's" in ASK_PAGE
 
 
 def test_page_sanitises_model_output_before_showing_it() -> None:
@@ -24,3 +23,14 @@ def test_page_loads_libraries_at_pinned_versions() -> None:
 
     assert urls
     assert all(re.search(r"/\d+\.\d+\.\d+/", url) for url in urls)
+
+
+def test_page_keeps_one_conversation_per_session_across_reloads() -> None:
+    """A conversation is one session id, sent with every question and kept in the tab, so follow-ups build on it."""
+    assert "custom_inputs: { session_id: conversation.session" in ASK_PAGE
+    assert "sessionStorage" in ASK_PAGE
+
+
+def test_page_tells_the_user_to_reload_when_the_apps_sign_in_lapses() -> None:
+    """A 401 from Databricks after the App restarts means reload, not a cryptic empty error."""
+    assert "Reload the page" in ASK_PAGE
