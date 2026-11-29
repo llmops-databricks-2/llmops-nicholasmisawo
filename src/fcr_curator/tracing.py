@@ -132,6 +132,21 @@ def missing_trace_access(workspace: WorkspaceClient, grants: Iterable[TraceGrant
     return missing
 
 
+def ensure_trace_access(workspace: WorkspaceClient, grants: list[TraceGrant], principal: str) -> None:
+    """Grant principal what it still lacks on the trace objects, then check it holds everything.
+
+    Granting needs MANAGE on the objects; checking first means a principal already granted (by you, ahead of
+    a release) is left alone, so the release's own identity doesn't need MANAGE. RuntimeError if anything is
+    still missing afterwards.
+    """
+    missing = missing_trace_access(workspace, grants, principal)
+    if missing:
+        grant_trace_access(workspace, grants, principal)
+        missing = missing_trace_access(workspace, grants, principal)
+    if missing:
+        raise RuntimeError(f"{principal} still lacks trace access: {'; '.join(missing)}")
+
+
 def use_experiment(config: ProjectConfig, experiment_name: str) -> Experiment:
     """Send this process's traces to experiment_name, and let it search them through the config's warehouse.
 

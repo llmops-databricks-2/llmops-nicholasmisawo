@@ -35,8 +35,7 @@ from fcr_curator.config import get_widget, load_config
 from fcr_curator.tracing import (
     SQL_WAREHOUSE_ENV,
     bind_experiment,
-    grant_trace_access,
-    missing_trace_access,
+    ensure_trace_access,
     trace_grants,
     trace_location,
     workspace_path,
@@ -64,7 +63,7 @@ for experiment_name, table_prefix in experiments.items():
     logger.info(f"  trace table: {experiment.trace_location.full_otel_spans_table_name}")
 
 # COMMAND ----------
-# 2. Grant the deployed identity write access to the agent's traces
+# 2. Make sure the deployed identity can write the agent's traces (granted only if missing, then checked)
 
 principal = dbutils.secrets.get(catalog=cfg.catalog, schema=cfg.schema, key=cfg.tracing.service_principal_secret)
 tables = list(workspace.tables.list(catalog_name=cfg.catalog, schema_name=cfg.schema))
@@ -72,14 +71,5 @@ grants = trace_grants(tables, cfg.tracing.table_prefix)
 if not grants:
     raise RuntimeError(f"No {cfg.tracing.table_prefix} trace tables in {cfg.full_schema_name}; run step 1 first")
 
-grant_trace_access(workspace, grants, principal)
-for grant in grants:
-    logger.info(f"Granted {', '.join(privilege.value for privilege in grant.privileges)} on {grant.full_name}")
-
-# COMMAND ----------
-# 3. Check the grants took: the principal's direct grants, not ALL PRIVILEGES inherited from the schema
-
-missing = missing_trace_access(workspace, grants, principal)
-if missing:
-    raise RuntimeError(f"The trace writer still lacks: {'; '.join(missing)}")
+ensure_trace_access(workspace, grants, principal)  # Grants only what's missing, then checks
 logger.info(f"The service principal can write the agent's traces in {len(grants)} trace objects")

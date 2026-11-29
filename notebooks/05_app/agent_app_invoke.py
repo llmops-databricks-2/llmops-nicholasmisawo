@@ -44,7 +44,7 @@ from fcr_curator.app_release import (
 )
 from fcr_curator.config import get_widget, load_config
 from fcr_curator.mcp import DEV_GENIE_SPACE_ID
-from fcr_curator.tracing import grant_trace_access, session_traces, trace_grants, use_experiment
+from fcr_curator.tracing import ensure_trace_access, session_traces, trace_grants, use_experiment
 
 # COMMAND ----------
 # Settings
@@ -87,7 +87,7 @@ grant_app_secret_access(workspace, cfg, app.service_principal_client_id)
 
 runtime_spn = dbutils.secrets.get(catalog=cfg.catalog, schema=cfg.schema, key=CLIENT_ID_SECRET)
 tables = workspace.tables.list(catalog_name=cfg.catalog, schema_name=cfg.schema)
-grant_trace_access(workspace, trace_grants(tables, cfg.tracing.table_prefix), runtime_spn)
+ensure_trace_access(workspace, trace_grants(tables, cfg.tracing.table_prefix), runtime_spn)
 logger.info("The runtime SPN can write the agent's traces")
 
 # COMMAND ----------

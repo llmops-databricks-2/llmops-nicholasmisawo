@@ -11,6 +11,7 @@ from fcr_curator.tracing import (
     VIEW_PRIVILEGES,
     TraceGrant,
     bind_experiment,
+    ensure_trace_access,
     grant_trace_access,
     missing_trace_access,
     release_tags,
@@ -185,3 +186,38 @@ def test_workspace_path_expands_a_leading_tilde_to_the_users_home() -> None:
     """~ names the home of whoever runs the notebook; other paths are kept as they are."""
     assert workspace_path("~/fcr-demos", "analyst@example.com") == "/Users/analyst@example.com/fcr-demos"
     assert workspace_path("/llmops/fcr-dev", "analyst@example.com") == "/llmops/fcr-dev"
+
+
+class GrantLedger:
+    """A workspace whose trace objects grant app-id what it's been given, recording each grant made."""
+
+    def __init__(self, held: list[Privilege]) -> None:
+        self.held, self.updates = list(held), []
+        self.grants = SimpleNamespace(get=self.get, update=self.update)
+
+    def get(self, securable_type: str, full_name: str) -> SimpleNamespace:
+        """Return app-id's privileges so far."""
+        return SimpleNamespace(privilege_assignments=[SimpleNamespace(principal="app-id", privileges=self.held)])
+
+    def update(self, securable_type: str, full_name: str, changes: list) -> None:
+        """Record the grant and give app-id its privileges."""
+        self.updates.append(full_name)
+        self.held.extend(privilege for change in changes for privilege in change.add)
+
+
+def test_ensure_trace_access_leaves_an_already_granted_principal_alone() -> None:
+    """Granted ahead of a release, the principal needs nothing more, so nothing needing MANAGE is attempted."""
+    workspace = GrantLedger([Privilege.SELECT, Privilege.MODIFY])
+
+    ensure_trace_access(workspace, [TraceGrant("c.s.llmops_otel_spans", TABLE_PRIVILEGES)], "app-id")
+
+    assert workspace.updates == []
+
+
+def test_ensure_trace_access_grants_what_is_missing() -> None:
+    """A principal without its grants is given them, then checked."""
+    workspace = GrantLedger([])
+
+    ensure_trace_access(workspace, [TraceGrant("c.s.llmops_otel_spans", TABLE_PRIVILEGES)], "app-id")
+
+    assert workspace.updates == ["c.s.llmops_otel_spans"]

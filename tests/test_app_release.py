@@ -30,8 +30,10 @@ class FakeApi:
         self.calls: list[tuple[str, str, dict]] = []
 
     def do(self, method: str, path: str, query: dict | None = None, body: dict | None = None) -> dict:
-        """Record the call; a GET returns the secret's name as its value."""
+        """Record the call; a secret GET returns its name as its value, a permissions GET no privileges."""
         self.calls.append((method, path, query or body or {}))
+        if method == "GET" and "/permissions/" in path:
+            return {"privilege_assignments": []}
         return {"effective_value": f"value-of:{path.rsplit('/', 1)[-1]}"} if method == "GET" else {}
 
 
@@ -102,8 +104,9 @@ def test_grant_app_secret_access_adds_each_privilege_for_the_app_spn() -> None:
 
     grant_app_secret_access(SimpleNamespace(api_client=api), CONFIG, "app-spn")
 
-    assert [body for _, _, body in api.calls][2] == {"changes": [{"principal": "app-spn", "add": ["READ_SECRET"]}]}
-    assert all(method == "PATCH" for method, _, _ in api.calls)
+    patches = [body for method, _, body in api.calls if method == "PATCH"]
+    assert len(patches) == 4
+    assert patches[2] == {"changes": [{"principal": "app-spn", "add": ["READ_SECRET"]}]}
 
 
 def test_deploy_app_starts_a_stopped_app_and_waits_for_its_resumed_deployment_first() -> None:
@@ -188,3 +191,17 @@ def test_wait_until_serving_gives_up_after_its_wait() -> None:
 
     with patched, pytest.raises(TimeoutError, match="HTTP 502"):
         wait_until_serving(STARTING_APP, "token", wait_seconds=0, sleep=lambda seconds: None)
+
+
+def test_grant_app_secret_access_skips_privileges_already_held() -> None:
+    """A privilege granted ahead of the release isn't granted again, so the release needn't hold MANAGE."""
+    calls = []
+
+    def do(method: str, path: str, query: dict | None = None, body: dict | None = None) -> dict:
+        calls.append(method)
+        held = ["USE_CATALOG", "USE_SCHEMA", "READ_SECRET"]
+        return {"privilege_assignments": [{"principal": "app-spn", "privileges": held}]} if method == "GET" else {}
+
+    grant_app_secret_access(SimpleNamespace(api_client=SimpleNamespace(do=do)), CONFIG, "app-spn")
+
+    assert "PATCH" not in calls

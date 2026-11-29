@@ -65,12 +65,30 @@ def app_secret_grants(config: ProjectConfig) -> list[tuple[str, str, str]]:
     ]
 
 
+def held_privileges(workspace: WorkspaceClient, securable_type: str, full_name: str, principal: str) -> set[str]:
+    """Return the privileges principal holds directly on a securable, read through the REST API."""
+    response = workspace.api_client.do(
+        "GET", f"/api/2.1/unity-catalog/permissions/{securable_type}/{quote(full_name, safe='')}"
+    )
+    return {
+        privilege
+        for assignment in response.get("privilege_assignments", [])
+        if assignment.get("principal") == principal
+        for privilege in assignment.get("privileges", [])
+    }
+
+
 def grant_app_secret_access(workspace: WorkspaceClient, config: ProjectConfig, principal: str) -> None:
     """Grant the App SPN parent use and READ_SECRET on the two secrets, and nothing more.
 
-    READ_SECRET isn't in the SDK's Privilege enum yet, so the grants go through the REST API, as the course does.
+    Each privilege is granted only if missing, so one granted ahead of a release (by someone with MANAGE)
+    doesn't need the release's identity to hold MANAGE. READ_SECRET isn't in the SDK's Privilege enum yet, so
+    the grants go through the REST API, as the course does.
     """
     for securable_type, full_name, privilege in app_secret_grants(config):
+        if privilege in held_privileges(workspace, securable_type, full_name, principal):
+            logger.info(f"The App SPN already has {privilege} on {full_name}")
+            continue
         workspace.api_client.do(
             "PATCH",
             f"/api/2.1/unity-catalog/permissions/{securable_type}/{quote(full_name, safe='')}",
