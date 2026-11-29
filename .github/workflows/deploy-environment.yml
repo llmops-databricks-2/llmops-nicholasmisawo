@@ -1,0 +1,57 @@
+# Deploy the bundle to one environment and release the App there, as that environment's service principal.
+#
+# Called by cd.yml. Authenticates with GitHub OIDC: GitHub issues a short-lived token for this run, and Databricks
+# exchanges it for an OAuth token for the service principal in DATABRICKS_CLIENT_ID, under that principal's
+# federation policy (subject repo:...:environment:<target>). No Databricks secret is stored in GitHub.
+#
+# DATABRICKS_HOST and DATABRICKS_CLIENT_ID are variables of the GitHub environment named after the target, so the
+# same job selects acc's or prd's service principal. Production approval is the prd environment's required
+# reviewer (Settings > Environments > prd).
+name: deploy-environment
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: Bundle target and GitHub environment, acc or prd
+        required: true
+        type: string
+      promote_data:
+        description: Copy dev's FCR data into the target first (fcr_promote_data)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # Lets the job request the GitHub OIDC token Databricks exchanges
+
+jobs:
+  deploy:
+    if: ${{ inputs.target == 'acc' || inputs.target == 'prd' }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    timeout-minutes: 90
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: databricks/setup-cli@9230f12203ef173d0b901846f62a55ce997efef7 # v1.20.0
+        with:
+          version: 1.24.0
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+
+      - name: Show the deploying identity
+        run: databricks current-user me --output json | jq -r '.userName'
+
+      - name: Deploy bundle resources
+        run: databricks bundle deploy --target "${{ inputs.target }}"
+
+      - name: Promote dev's data
+        if: ${{ inputs.promote_data }}
+        run: databricks bundle run fcr_promote_data --target "${{ inputs.target }}"
+
+      - name: Evaluate, deploy and call the App, then stop it
+        run: databricks bundle run fcr_release --target "${{ inputs.target }}"

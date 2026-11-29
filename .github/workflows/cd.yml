@@ -1,0 +1,37 @@
+# Release to acc, then, once approved, to prd (lecture 5).
+#
+# Run by hand (Actions > cd > Run workflow) from main. acc deploys and releases straight away; prd waits for a
+# required reviewer to approve it in the run (Review deployments), then does the same. Tick promote_data the first
+# time, or after the dev pipeline has new data, to copy dev's FCR tables into each environment first.
+name: cd
+
+on:
+  workflow_dispatch:
+    inputs:
+      promote_data:
+        description: Copy dev's FCR data into acc and prd before releasing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+# One release at a time; a second waits rather than cancelling a deployment half way
+concurrency:
+  group: databricks-release
+  cancel-in-progress: false
+
+jobs:
+  acc:
+    uses: ./.github/workflows/deploy-environment.yml
+    with:
+      target: acc
+      promote_data: ${{ inputs.promote_data }}
+
+  prd:
+    needs: acc
+    uses: ./.github/workflows/deploy-environment.yml
+    with:
+      target: prd
+      promote_data: ${{ inputs.promote_data }}
