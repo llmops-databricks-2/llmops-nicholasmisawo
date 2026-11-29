@@ -29,6 +29,17 @@ def outside_event_loop[T](call: Callable[[], T]) -> T:
         return worker.submit(call).result()
 
 
+class McpToolError(RuntimeError):
+    """A managed MCP tool (the UC function, Genie) failed to answer a call; the message says why."""
+
+
+def error_detail(error: BaseException) -> str:
+    """Return what went wrong, reading through the exception groups the MCP client wraps errors in."""
+    if isinstance(error, BaseExceptionGroup):
+        return "; ".join(error_detail(inner) for inner in error.exceptions)
+    return str(error) or type(error).__name__
+
+
 class ToolInfo(BaseModel):
     """Tool information for agent integration.
 
@@ -61,7 +72,10 @@ def create_managed_exec_fn(server_url: str, tool_name: str, w: WorkspaceClient) 
 
     def exec_fn(**kwargs: Any) -> str:  # noqa: ANN401 - arguments follow the MCP tool's own schema
         client = DatabricksMCPClient(server_url=server_url, workspace_client=w)
-        response = outside_event_loop(lambda: client.call_tool(tool_name, kwargs))
+        try:
+            response = outside_event_loop(lambda: client.call_tool(tool_name, kwargs))
+        except Exception as error:  # noqa: BLE001 - the client raises bare exception groups; reported below
+            raise McpToolError(f"{tool_name} failed: {error_detail(error)}") from error
         return "".join([c.text for c in response.content])
 
     return exec_fn
