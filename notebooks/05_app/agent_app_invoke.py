@@ -12,8 +12,9 @@
 # MAGIC 4. **Find the call's trace** in the agent's experiment, written by the App.
 # MAGIC 5. **Stop** the App, which costs money while it runs.
 # MAGIC
-# MAGIC To try the App's page in your browser before it stops, set the `keep_running` widget to `true`, open the
-# MAGIC App from **Compute → Apps**, then run the last cell to stop it.
+# MAGIC To try the App's page in your browser before it stops, set the `keep_running` widget (job parameter) to
+# MAGIC `true` and open the App from **Compute → Apps**. Stop it there afterwards (**Stop**), or with
+# MAGIC `databricks apps stop fcr-nicholasmisawo-<env>`. A stopped App keeps its deployment and starts again later.
 
 # COMMAND ----------
 # On Databricks, use psycopg's pure-Python build (docs/08-agent.md): importing the agent's constants loads it
@@ -139,17 +140,6 @@ try:
     )
 finally:
     if KEEP_RUNNING:
-        logger.info(f"keep_running=true: {cfg.agent_app_name} is still running. Stop it with the last cell.")
+        logger.info(f"keep_running=true: {cfg.agent_app_name} is still running at {app.url}; stop it when done")
     else:
         stop_app(workspace, cfg.agent_app_name)
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## 5. Stop the App
-# MAGIC
-# MAGIC Run this after trying the App in the browser. A stopped App keeps its deployment and starts again later.
-
-# COMMAND ----------
-
-stop_app(workspace, cfg.agent_app_name)
