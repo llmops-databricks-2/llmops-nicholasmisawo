@@ -37,9 +37,12 @@ class FakeWorkspace:
         existing_pipeline_id: str | None = None,
         created_state: SyncedTableState = SyncedTableState.SYNCED_TABLE_ONLINE,
         refresh_state: UpdateInfoState = UpdateInfoState.COMPLETED,
+        running_update: str | None = None,
     ) -> None:
         self.created: list[str] = []
         self.refreshed: list[str] = []
+        self.full_refreshes: list[bool] = []
+        self.awaited: list[str] = []
 
         def get_synced_table(name: str) -> SimpleNamespace:
             if existing_pipeline_id is None:
@@ -51,15 +54,24 @@ class FakeWorkspace:
             status = SimpleNamespace(detailed_state=created_state, message="extension missing")
             return SimpleNamespace(wait=lambda: SimpleNamespace(status=status))
 
-        def start_update(pipeline_id: str) -> SimpleNamespace:
+        def start_update(pipeline_id: str, full_refresh: bool = False) -> SimpleNamespace:
             self.refreshed.append(pipeline_id)
+            self.full_refreshes.append(full_refresh)
             return SimpleNamespace(update_id="update-1")
 
         def get_update(pipeline_id: str, update_id: str) -> SimpleNamespace:
-            return SimpleNamespace(update=SimpleNamespace(state=refresh_state))
+            self.awaited.append(update_id)
+            state = UpdateInfoState.FAILED if update_id == running_update else refresh_state
+            return SimpleNamespace(update=SimpleNamespace(state=state))
+
+        def get(pipeline_id: str) -> SimpleNamespace:
+            states = [SimpleNamespace(update_id="old", state=UpdateInfoState.COMPLETED)]
+            if running_update:
+                states.insert(0, SimpleNamespace(update_id=running_update, state=UpdateInfoState.RUNNING))
+            return SimpleNamespace(latest_updates=states)
 
         self.postgres = SimpleNamespace(get_synced_table=get_synced_table, create_synced_table=create_synced_table)
-        self.pipelines = SimpleNamespace(start_update=start_update, get_update=get_update)
+        self.pipelines = SimpleNamespace(start_update=start_update, get_update=get_update, get=get)
 
 
 def test_synced_table_name_keeps_environments_apart() -> None:
@@ -126,6 +138,27 @@ def test_sync_to_lakebase_fails_when_a_refresh_fails() -> None:
 
     with pytest.raises(RuntimeError, match="FAILED"):
         sync_to_lakebase(workspace, "c.s.fcr_knowledge_base_lakebase_dev", synced_table_spec(CONFIG, SOURCE))
+
+
+def test_sync_to_lakebase_full_refresh_copies_every_row_again() -> None:
+    """After the source was replaced, as promotion does, the refresh is a full one."""
+    workspace = FakeWorkspace(existing_pipeline_id="pipeline-1")
+
+    outcome = sync_to_lakebase(
+        workspace, "c.s.fcr_knowledge_base_lakebase_acc", synced_table_spec(CONFIG, SOURCE), full_refresh=True
+    )
+
+    assert (outcome, workspace.full_refreshes) == ("fully refreshed", [True])
+
+
+def test_sync_to_lakebase_waits_for_an_update_already_running_before_starting_its_own() -> None:
+    """A retry still running would make a new update fail to start; it's waited for, whatever its outcome."""
+    workspace = FakeWorkspace(existing_pipeline_id="pipeline-1", running_update="retry-1")
+
+    sync_to_lakebase(workspace, "c.s.fcr_knowledge_base_lakebase_acc", synced_table_spec(CONFIG, SOURCE))
+
+    assert workspace.awaited == ["retry-1", "update-1"]
+    assert workspace.refreshed == ["pipeline-1"]
 
 
 def test_endpoint_path_points_at_the_projects_primary_compute() -> None:

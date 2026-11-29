@@ -20,7 +20,7 @@ from databricks.sdk import WorkspaceClient
 from databricks.sdk.runtime import dbutils
 from loguru import logger
 
-from fcr_curator.config import load_config
+from fcr_curator.config import get_widget, load_config
 from fcr_curator.lakebase import sync_to_lakebase, synced_table_name, synced_table_spec
 from fcr_curator.tables import KNOWLEDGE_BASE_TABLE
 
@@ -30,6 +30,8 @@ from fcr_curator.tables import KNOWLEDGE_BASE_TABLE
 dbutils.widgets.text("env", "dev")
 env = dbutils.widgets.get("env")
 cfg = load_config("../../project_config.yml", env=env)
+# true copies every row again: needed after the source was replaced, as promoting dev's data into acc or prd does
+FULL_REFRESH = get_widget("full_refresh", "false").lower() == "true"
 
 SOURCE_TABLE = f"{cfg.full_schema_name}.{KNOWLEDGE_BASE_TABLE}"
 SYNCED_TABLE = synced_table_name(cfg, env)
@@ -37,5 +39,5 @@ SYNCED_TABLE = synced_table_name(cfg, env)
 # COMMAND ----------
 # Create or refresh the synced table
 
-outcome = sync_to_lakebase(WorkspaceClient(), SYNCED_TABLE, synced_table_spec(cfg, SOURCE_TABLE))
+outcome = sync_to_lakebase(WorkspaceClient(), SYNCED_TABLE, synced_table_spec(cfg, SOURCE_TABLE), FULL_REFRESH)
 logger.info(f"{SYNCED_TABLE}: {outcome}")
