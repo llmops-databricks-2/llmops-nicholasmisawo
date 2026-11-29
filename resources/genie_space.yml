@@ -9,6 +9,10 @@ resources:
   genie_spaces:
     fcr-curator-space:
       title: fcr-curator-space
+      # The agent's runtime SPN asks Genie through MCP, so it must be able to run the space
+      permissions:
+        - service_principal_name: ${var.runtime_service_principal_id}
+          level: CAN_RUN
       description: >-
         Ask about the Financial Condition Reports (FCRs) of BMA-licensed Bermuda insurers and reinsurers:
         which insurers are listed, which FCRs were found for which years, and coverage by licence class.

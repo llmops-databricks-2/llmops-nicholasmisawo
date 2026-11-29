@@ -20,6 +20,9 @@ dependencies = [
     "psycopg==3.3.2",
     "psycopg[binary]==3.3.2",
     "requests>=2.32,<3",
+    # The Databricks App serves the agent with MLflow's AgentServer, a FastAPI app run by uvicorn
+    "fastapi==0.146.0",
+    "uvicorn==0.54.0",
 ]
 
 [project.optional-dependencies]
@@ -28,13 +31,17 @@ dev = ["pre-commit>=4.1.0, <5"]
 ci = ["pre-commit>=4.1.0, <5",
       "pytest>=8.3.4, <9"]
 
+# The Databricks App's command: `uv run --no-dev start-server` (resources/agent_app.yml)
+[project.scripts]
+start-server = "agent_server.start_server:main"
+
 [build-system]
 requires = ["setuptools>=72.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where =["src"]
-include = ["fcr_curator*"]
+include = ["fcr_curator*", "agent_server*"]
 
 [tool.setuptools.dynamic]
 version = { file = "version.txt" }
@@ -42,7 +49,7 @@ version = { file = "version.txt" }
 [tool.pytest.ini_options]
 addopts = "-s --no-header --no-summary"
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "src"]
 
 [tool.ruff]
 line-length = 120

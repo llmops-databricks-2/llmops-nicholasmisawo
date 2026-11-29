@@ -127,3 +127,10 @@ def test_project_config_keeps_the_tracing_demos_in_their_own_dev_experiment() ->
         "~/nicholasmisawo-dev-demos",
     )
     assert ProjectConfig.from_yaml(str(PROJECT_CONFIG), "acc").demo_experiment_path is None
+
+
+def test_project_config_names_each_environments_app() -> None:
+    """Each target has its own App, named after the environment it serves."""
+    names = {env: ProjectConfig.from_yaml(str(PROJECT_CONFIG), env).agent_app_name for env in ("dev", "acc", "prd")}
+
+    assert names == {"dev": "fcr-nicholasmisawo-dev", "acc": "fcr-nicholasmisawo-acc", "prd": "fcr-nicholasmisawo-prd"}

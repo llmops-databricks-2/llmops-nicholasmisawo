@@ -549,6 +549,7 @@ dependencies = [
     { name = "databricks-mcp" },
     { name = "databricks-sdk" },
     { name = "databricks-vectorsearch" },
+    { name = "fastapi" },
     { name = "loguru" },
     { name = "mlflow" },
     { name = "numpy" },
@@ -558,6 +559,7 @@ dependencies = [
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "requests" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
@@ -582,6 +584,7 @@ requires-dist = [
     { name = "databricks-mcp", specifier = "==0.4.0" },
     { name = "databricks-sdk", specifier = "==0.118.0" },
     { name = "databricks-vectorsearch", specifier = "==0.63" },
+    { name = "fastapi", specifier = "==0.146.0" },
     { name = "loguru", specifier = "==0.7.3" },
     { name = "mlflow", specifier = "==3.16.1" },
     { name = "numpy", specifier = "==2.1.3" },
@@ -595,6 +598,7 @@ requires-dist = [
     { name = "pydantic", specifier = "==2.10.6" },
     { name = "pytest", marker = "extra == 'ci'", specifier = ">=8.3.4,<9" },
     { name = "requests", specifier = ">=2.32,<3" },
+    { name = "uvicorn", specifier = "==0.54.0" },
 ]
 provides-extras = ["dev", "ci"]
 

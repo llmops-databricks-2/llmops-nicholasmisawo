@@ -1,0 +1,30 @@
+# The FCR agent as a Databricks App (lecture 5), shaped like the course's arxiv_agent_app.
+#
+# bundle deploy creates the App and its generated service principal, and uploads the source; it doesn't start
+# the App. notebooks/05_app/agent_app_invoke.py (or the release job) grants the App SPN its secret access,
+# starts and deploys it, calls it, and stops it again.
+#
+# The App runs `uv run --no-dev start-server` from the bundle's root, so pyproject.toml and uv.lock ship with
+# it and uv installs exactly the locked dependencies. At startup it reads the runtime SPN's credentials from UC
+# secrets and runs the agent as that SPN (src/agent_server/auth.py).
+
+resources:
+  apps:
+    fcr_agent_app:
+      name: fcr-nicholasmisawo-${bundle.target}
+      description: FCR Curator agent over Bermuda insurers' Financial Condition Reports
+      source_code_path: ../
+      usage_policy_id: ${var.usage_policy_id}
+      # The runtime SPN calls the App from the release job
+      permissions:
+        - service_principal_name: ${var.runtime_service_principal_id}
+          level: CAN_USE
+      config:
+        command: ["uv", "run", "--no-dev", "start-server"]
+        env:
+          - name: FCR_ENV
+            value: ${bundle.target}
+          - name: GENIE_SPACE_ID
+            value: ${resources.genie_spaces.fcr-curator-space.id}
+          - name: GIT_SHA
+            value: ${bundle.git.commit}
