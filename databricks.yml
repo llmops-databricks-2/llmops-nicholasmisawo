@@ -41,6 +41,12 @@ variables:
     default: "86722fe1a817f6aa"
   # The course-provisioned SPN the agent runs as, one per target: sp-deploy-nicholasmisawo-<target>.
   # Its credentials are the UC secrets databricks_client_id / databricks_client_secret in <catalog>.<schema>.
+  # The person given access to the acc and prd Apps, which their service principals own. Kept out of this public
+  # repo: CD passes it from the GitHub environment variable APP_OWNER (BUNDLE_VAR_app_owner). Deploying acc or prd
+  # from a laptop needs it too: --var app_owner=<your Databricks user name>.
+  app_owner:
+    description: Databricks user name given access to the acc and prd Apps
+    default: ""
   runtime_service_principal_id:
     description: Application id of the service principal the agent runs as in the App
     default: "7a6b085a-16a8-43f2-93b4-e29147bdd1a4"
@@ -67,6 +73,13 @@ targets:
     variables:
       catalog: llmops_acc
       runtime_service_principal_id: "f632485c-1729-42d5-bf6b-08355d010d48"
+    resources:
+      apps:
+        fcr_agent_app:
+          # You can open, start and stop acc's App; its service principal owns it
+          permissions:
+            - user_name: ${var.app_owner}
+              level: CAN_MANAGE
 
   # Production: deployed after acceptance, once you approve it.
   prd:
@@ -77,3 +90,10 @@ targets:
       catalog: llmops_prd
       runtime_service_principal_id: "9b94fb5c-b90d-4bcb-bd24-a1f718a8cf44"
       schedule_pause_status: UNPAUSED
+    resources:
+      apps:
+        fcr_agent_app:
+          # You can use prd's App while it runs; starting and stopping it stays with the release
+          permissions:
+            - user_name: ${var.app_owner}
+              level: CAN_USE
