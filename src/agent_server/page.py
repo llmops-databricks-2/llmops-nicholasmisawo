@@ -3,9 +3,10 @@
 The browser is already signed in to the App through Databricks, so the page calls the App on the same origin
 with no token.
 
-- **Conversations.** Each is one session: the agent loads its history from Lakebase memory, so a follow-up
-  builds on earlier answers. The side panel lists this browser's conversations (kept in localStorage) to
-  switch between, start or delete; the panel folds away with the ☰ button.
+- **Sessions.** Each conversation is one session: the agent loads its history from Lakebase memory, so a
+  follow-up builds on earlier answers. The side panel lists this browser's sessions (kept in localStorage), in
+  an order the reader controls; each row's ⋯ menu renames, moves up, moves down or deletes it. The panel
+  folds away with the ☰ button.
 - **Answers** are formatted Markdown (tables, headings, lists) with maths typeset, sanitised by DOMPurify.
 - **Sources** under an answer link each figure to the FCR page it came from, so it can be checked: the pages
   the agent read (extract_fcr_content), and any page a search returned whose passage states a figure that's
@@ -46,7 +47,7 @@ ASK_PAGE = r"""<!doctype html>
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
   .app { display: flex; height: 100%; }
 
-  /* Side panel of conversations */
+  /* Side panel of sessions */
   aside {
     width: 17rem; flex: none; background: var(--panel); border-right: 1px solid var(--line);
     display: flex; flex-direction: column; transition: margin-left .2s;
@@ -55,16 +56,29 @@ ASK_PAGE = r"""<!doctype html>
   .side-top { padding: .75rem; display: flex; gap: .5rem; }
   .side-top button { flex: 1; }
   .side-label { padding: .25rem .9rem; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-  #conversations { list-style: none; margin: 0; padding: 0 .5rem .75rem; overflow-y: auto; flex: 1; }
-  .conversation {
-    display: flex; align-items: center; gap: .25rem; border-radius: 8px; padding: .45rem .6rem; cursor: pointer;
-    font-size: 14px;
+  #sessions { list-style: none; margin: 0; padding: 0 .5rem .75rem; overflow-y: auto; flex: 1; }
+  .session-row {
+    position: relative; display: flex; align-items: center; gap: .25rem; border-radius: 8px;
+    padding: .4rem .4rem .4rem .6rem; cursor: pointer; font-size: 14px;
   }
-  .conversation:hover { background: var(--accent-soft); }
-  .conversation.current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .conversation .title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .conversation .delete { visibility: hidden; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; }
-  .conversation:hover .delete { visibility: visible; }
+  .session-row:hover { background: var(--accent-soft); }
+  .session-row.current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .session-row .title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .session-row .rename { flex: 1; font: inherit; font-weight: 400; padding: .1rem .3rem; border: 1px solid var(--accent);
+    border-radius: 5px; background: var(--surface); color: var(--text); min-width: 0; }
+  .more { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1;
+    padding: .1rem .35rem; border-radius: 5px; opacity: 0; }
+  .session-row:hover .more, .session-row.current .more, .more[aria-expanded="true"] { opacity: 1; }
+  .more:hover { background: var(--line); color: var(--text); }
+  .menu {
+    position: absolute; right: .3rem; top: 2rem; z-index: 10; min-width: 9rem; padding: .3rem; list-style: none;
+    margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0002;
+  }
+  .menu button { display: block; width: 100%; text-align: left; font: inherit; font-size: 13.5px; font-weight: 400;
+    color: var(--text); background: none; border: 0; padding: .35rem .55rem; border-radius: 5px; cursor: pointer; }
+  .menu button:hover:not(:disabled) { background: var(--accent-soft); }
+  .menu button:disabled { color: var(--muted); opacity: .5; cursor: default; }
+  .menu .danger { color: var(--danger); }
 
   /* Chat column */
   .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -144,14 +158,14 @@ ASK_PAGE = r"""<!doctype html>
 <body>
 <div class="app" id="app">
   <aside>
-    <div class="side-top"><button class="ghost" id="new">＋ New conversation</button></div>
-    <div class="side-label">Conversations</div>
-    <ul id="conversations"></ul>
+    <div class="side-top"><button class="ghost" id="new">＋ New session</button></div>
+    <div class="side-label">Sessions</div>
+    <ul id="sessions"></ul>
   </aside>
   <div class="chat">
     <header>
       <div class="bar">
-        <button class="icon-button" id="toggle" title="Show or hide conversations">☰</button>
+        <button class="icon-button" id="toggle" title="Show or hide sessions">☰</button>
         <h1>Financial Condition Reporting Agent</h1>
         <span class="session">Session <code id="session"></code></span>
       </div>
@@ -162,7 +176,7 @@ ASK_PAGE = r"""<!doctype html>
         <textarea id="question" rows="1" placeholder="Ask about an insurer's FCR…" required></textarea>
         <button id="send">Send</button>
       </form>
-      <div class="hint">Enter to send · Shift+Enter for a new line · follow-ups build on earlier answers in this conversation</div>
+      <div class="hint">Enter to send · Shift+Enter for a new line · follow-ups build on earlier answers in this session</div>
     </footer>
   </div>
 </div>
@@ -251,23 +265,49 @@ ASK_PAGE = r"""<!doctype html>
   // What to tell the user when Databricks, not the App, answered.
   function unavailableMessage(status) {
     if (status === 401 || status === 403) {
-      return "Your sign-in to the App has lapsed, usually because the App restarted. Reload the page and ask again: this conversation is kept.";
+      return "Your sign-in to the App has lapsed, usually because the App restarted. Reload the page and ask again: this session is kept.";
     }
     return `The App didn't answer (HTTP ${status}): it may have been stopped, still be starting, or the ` +
       "question took too long. Check it's running under Compute → Apps, then ask again.";
   }
 
-  // Every conversation in this browser, and which is open, kept across reloads.
+  // Every session in this browser, its place in the panel, and which is open, kept across reloads.
   function newConversation() {
-    return { session: "ui-" + crypto.randomUUID(), title: "New conversation", updated: Date.now(), messages: [] };
+    return { session: "ui-" + crypto.randomUUID(), title: "New session", renamed: false, updated: Date.now(), messages: [] };
   }
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE));
-      if (saved && saved.conversations && saved.conversations[saved.current]) return saved;
+      if (saved && saved.conversations && saved.conversations[saved.current]) {
+        // Older saves have no order: newest first, as the panel showed them
+        const known = (saved.order || []).filter((session) => saved.conversations[session]);
+        const unordered = Object.values(saved.conversations).filter((c) => !known.includes(c.session))
+          .sort((a, b) => b.updated - a.updated).map((c) => c.session);
+        saved.order = [...unordered, ...known];
+        return saved;
+      }
     } catch (_) { /* storage blocked or empty: start fresh */ }
     const first = newConversation();
-    return { current: first.session, conversations: { [first.session]: first } };
+    return { current: first.session, order: [first.session], conversations: { [first.session]: first } };
+  }
+  function addSession(conversation) {
+    state.conversations[conversation.session] = conversation;
+    state.order = [conversation.session, ...state.order.filter((session) => session !== conversation.session)];
+    state.current = conversation.session;
+  }
+  function moveSession(session, step) {
+    const from = state.order.indexOf(session);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= state.order.length) return;
+    [state.order[from], state.order[to]] = [state.order[to], state.order[from]];
+  }
+  function deleteSession(session) {
+    delete state.conversations[session];
+    state.order = state.order.filter((kept) => kept !== session);
+    if (state.current === session || !state.order.length) {
+      if (state.order.length) state.current = state.order[0];
+      else addSession(newConversation());
+    }
   }
   function saveState() {
     try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (_) { /* storage blocked */ }
@@ -282,28 +322,91 @@ ASK_PAGE = r"""<!doctype html>
   const textarea = document.getElementById("question");
   const send = document.getElementById("send");
 
-  function renderSidebar() {
-    const items = document.getElementById("conversations");
-    items.replaceChildren();
-    Object.values(state.conversations).sort((a, b) => b.updated - a.updated).forEach((conversation) => {
-      const item = document.createElement("li");
-      item.className = "conversation" + (conversation.session === state.current ? " current" : "");
-      item.innerHTML = '<span class="title"></span><button class="delete" title="Delete conversation">×</button>';
-      item.querySelector(".title").textContent = conversation.title;
-      item.title = conversation.title;
-      item.addEventListener("click", () => { state.current = conversation.session; saveState(); render(); });
-      item.querySelector(".delete").addEventListener("click", (event) => {
-        event.stopPropagation();
-        delete state.conversations[conversation.session];
-        if (!Object.keys(state.conversations).length || state.current === conversation.session) {
-          const remaining = Object.values(state.conversations).sort((a, b) => b.updated - a.updated);
-          const next = remaining[0] || newConversation();
-          state.conversations[next.session] = next;
-          state.current = next.session;
+  let openMenu = null;  // The session whose ⋯ menu is open
+  let renaming = null;  // The session whose title is being edited
+
+  function closeMenu() { if (openMenu) { openMenu = null; renderSidebar(); } }
+
+  function renameField(conversation) {
+    const field = document.createElement("input");
+    field.className = "rename"; field.value = conversation.title; field.maxLength = 80;
+    field.setAttribute("aria-label", "Session name");
+    const finish = (save) => {
+      if (renaming !== conversation.session) return;
+      const title = field.value.trim();
+      if (save && title) { conversation.title = title; conversation.renamed = true; saveState(); }
+      renaming = null; renderSidebar();
+    };
+    field.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") finish(true);
+      if (event.key === "Escape") finish(false);
+    });
+    field.addEventListener("blur", () => finish(true));
+    field.addEventListener("click", (event) => event.stopPropagation());
+    setTimeout(() => { field.focus(); field.select(); });
+    return field;
+  }
+
+  function sessionMenu(conversation, position) {
+    const menu = document.createElement("div");
+    menu.className = "menu"; menu.setAttribute("role", "menu");
+    const items = [
+      ["Rename", false, () => { renaming = conversation.session; }],
+      ["Move up", position === 0, () => moveSession(conversation.session, -1)],
+      ["Move down", position === state.order.length - 1, () => moveSession(conversation.session, 1)],
+      ["Delete", false, () => {
+        if (confirm(`Delete "${conversation.title}"? Its answers stay in MLflow, but this browser forgets it.`)) {
+          deleteSession(conversation.session);
         }
+      }],
+    ];
+    items.forEach(([label, disabled, action]) => {
+      const button = document.createElement("button");
+      button.type = "button"; button.textContent = label; button.disabled = disabled;
+      button.setAttribute("role", "menuitem");
+      if (label === "Delete") button.className = "danger";
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openMenu = null;
+        action();
         saveState(); render();
       });
-      items.append(item);
+      menu.append(button);
+    });
+    return menu;
+  }
+
+  function renderSidebar() {
+    const rows = document.getElementById("sessions");
+    rows.replaceChildren();
+    state.order.forEach((session, position) => {
+      const conversation = state.conversations[session];
+      const row = document.createElement("li");
+      row.className = "session-row" + (session === state.current ? " current" : "");
+      row.title = conversation.title;
+      if (renaming === session) {
+        row.append(renameField(conversation));
+      } else {
+        const title = document.createElement("span");
+        title.className = "title"; title.textContent = conversation.title;
+        row.append(title);
+      }
+      const more = document.createElement("button");
+      more.className = "more"; more.type = "button"; more.textContent = "⋯"; more.title = "Session options";
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-expanded", String(openMenu === session));
+      more.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openMenu = openMenu === session ? null : session;
+        renderSidebar();
+      });
+      row.append(more);
+      if (openMenu === session) row.append(sessionMenu(conversation, position));
+      row.addEventListener("click", () => {
+        if (renaming === session) return;
+        state.current = session; openMenu = null; saveState(); render();
+      });
+      rows.append(row);
     });
   }
 
@@ -453,7 +556,9 @@ ASK_PAGE = r"""<!doctype html>
   async function ask(question) {
     if (!question || send.disabled) return;
     const conversation = current();
-    if (!conversation.messages.length) conversation.title = question.length > 60 ? question.slice(0, 57) + "…" : question;
+    if (!conversation.messages.length && !conversation.renamed) {
+      conversation.title = question.length > 60 ? question.slice(0, 57) + "…" : question;
+    }
     conversation.messages.push({ role: "user", text: question });
     const reply = { role: "agent", pending: true };
     conversation.messages.push(reply);
@@ -508,12 +613,12 @@ ASK_PAGE = r"""<!doctype html>
   });
   document.getElementById("new").addEventListener("click", () => {
     const empty = Object.values(state.conversations).find((conversation) => !conversation.messages.length);
-    const conversation = empty || newConversation();
-    state.conversations[conversation.session] = conversation;
-    state.current = conversation.session;
+    addSession(empty || newConversation());
     saveState(); render();
     textarea.focus();
   });
+  document.addEventListener("click", closeMenu);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeMenu(); });
   document.getElementById("toggle").addEventListener("click", () => app.classList.toggle("collapsed"));
   if (window.matchMedia("(max-width: 760px)").matches) app.classList.add("collapsed");
 

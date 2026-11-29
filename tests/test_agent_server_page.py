@@ -40,3 +40,10 @@ def test_page_asks_for_each_answers_trace_id_to_attach_feedback() -> None:
 def test_page_tells_the_user_to_reload_when_the_apps_sign_in_lapses() -> None:
     """A 401 from Databricks after the App restarts means reload, not a cryptic empty error."""
     assert "Reload the page" in ASK_PAGE
+
+
+def test_page_lists_sessions_with_rename_move_and_delete() -> None:
+    """The side panel is titled Sessions, and each session's menu renames, reorders or deletes it."""
+    assert '<div class="side-label">Sessions</div>' in ASK_PAGE
+    for action in ('["Rename"', '["Move up"', '["Move down"', '["Delete"'):
+        assert action in ASK_PAGE
