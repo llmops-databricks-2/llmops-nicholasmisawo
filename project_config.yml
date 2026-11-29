@@ -50,6 +50,7 @@ dev:
   embedding_service: "course_ops.gateway.embed"
   warehouse_id: "86722fe1a817f6aa"
   experiment_path: "/llmops/nicholasmisawo-dev"
+  agent_app_name: "fcr-nicholasmisawo-dev"        # The Databricks App serving the agent (lecture 5)
   # 4.1's teaching traces, apart from the agent's. In your workspace home (~): only the course can create in /llmops
   demo_experiment_path: "~/nicholasmisawo-dev-demos"
   # Your provisioned Lakebase project.
@@ -65,6 +66,7 @@ acc:
   embedding_service: "course_ops.gateway.embed"
   warehouse_id: "86722fe1a817f6aa"
   experiment_path: "/llmops/nicholasmisawo-acc"
+  agent_app_name: "fcr-nicholasmisawo-acc"        # The Databricks App serving the agent (lecture 5)
   # Your provisioned Lakebase project for this environment.
   lakebase_instance: "lb-llmops-nicholasmisawo"
 
@@ -78,5 +80,6 @@ prd:
   embedding_service: "course_ops.gateway.embed"
   warehouse_id: "86722fe1a817f6aa"
   experiment_path: "/llmops/nicholasmisawo-prd"
+  agent_app_name: "fcr-nicholasmisawo-prd"        # The Databricks App serving the agent (lecture 5)
   # Your provisioned Lakebase project for this environment.
   lakebase_instance: "lb-llmops-nicholasmisawo"

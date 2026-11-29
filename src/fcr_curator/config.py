@@ -62,6 +62,7 @@ class ProjectConfig(BaseModel):
     )
     embedding_service: str = Field(..., description="AI Gateway embedding model service, for the OpenAI client")
     experiment_path: str = Field(..., description="MLflow experiment path of the agent's traces")
+    agent_app_name: str = Field(..., description="Databricks App serving the agent in this environment")
     demo_experiment_path: str | None = Field(
         None, description="MLflow experiment path of the tracing demos (dev only), apart from the agent's"
     )

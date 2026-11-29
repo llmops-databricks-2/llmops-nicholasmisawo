@@ -18,7 +18,7 @@
 resources:
   jobs:
     fcr_tracing:
-      name: fcr_tracing-${bundle.target}
+      name: 03_fcr_tracing-${bundle.target}  # Numbered in run order; the key stays, keeping its run history
       budget_policy_id: ${var.usage_policy_id}
       max_concurrent_runs: 1
       parameters:

@@ -1,0 +1,285 @@
+{
+  "brand": "personal",
+  "title": "Financial Condition Reporting Agent",
+  "subtitle": "Architecture",
+  "footer": "FCR Curator · LLMOps with Databricks",
+  "slides": [
+    {
+      "type": "content",
+      "section": "Architecture",
+      "title": "Dev's FCR data feeds one traced agent, released as an App",
+      "blocks": [
+        {
+          "type": "diagram",
+          "kind": "graph",
+          "title": "FCR Curator architecture",
+          "desc": "Prepare data feeds the agent's tools; the agent runs as a Databricks App with Lakebase memory and MLflow tracing; it is evaluated, registered and released through acc to prd; the chat page calls it; monitoring comes next lecture.",
+          "cols": 6,
+          "rows": 3,
+          "hgap": 54,
+          "vgap": 70,
+          "nodes": [
+            {
+              "id": "search",
+              "col": 0,
+              "row": 0,
+              "label": "Find & download",
+              "sub": "SerpAPI → UC volume"
+            },
+            {
+              "id": "parse",
+              "col": 0,
+              "row": 1,
+              "label": "Parse & chunk",
+              "sub": "dbt · ai_parse_document"
+            },
+            {
+              "id": "embed",
+              "col": 0,
+              "row": 2,
+              "label": "Embed",
+              "sub": "Unity Gateway"
+            },
+            {
+              "id": "register",
+              "col": 1,
+              "row": 0,
+              "label": "FCR register",
+              "sub": "BMA register × FCRs"
+            },
+            {
+              "id": "mcp",
+              "col": 1,
+              "row": 1,
+              "label": "Genie · UC function",
+              "sub": "Managed MCP",
+              "tone": "accent",
+              "highlight": true
+            },
+            {
+              "id": "kb",
+              "col": 1,
+              "row": 2,
+              "label": "Knowledge base",
+              "sub": "Lakebase pgvector",
+              "tone": "accent",
+              "highlight": true
+            },
+            {
+              "id": "tools",
+              "col": 2,
+              "row": 1,
+              "label": "Tools",
+              "sub": "search · extract · details · Genie"
+            },
+            {
+              "id": "llm",
+              "col": 2,
+              "row": 0,
+              "label": "Unity Gateway",
+              "sub": "gpt-oss-120b · tool loop"
+            },
+            {
+              "id": "memory",
+              "col": 3,
+              "row": 1,
+              "label": "Memory",
+              "sub": "Lakebase sessions"
+            },
+            {
+              "id": "app",
+              "col": 3,
+              "row": 0,
+              "label": "AgentServer",
+              "sub": "POST /responses"
+            },
+            {
+              "id": "tracing",
+              "col": 3,
+              "row": 2,
+              "label": "MLflow Tracing",
+              "sub": "UC trace tables"
+            },
+            {
+              "id": "evaluate",
+              "col": 4,
+              "row": 0,
+              "label": "Evaluate",
+              "sub": "code checks + LLM judges"
+            },
+            {
+              "id": "release",
+              "col": 4,
+              "row": 1,
+              "label": "Register & release",
+              "sub": "acc → approve → prd · OIDC"
+            },
+            {
+              "id": "chat",
+              "col": 4,
+              "row": 2,
+              "label": "Chat page",
+              "sub": "sources · 👍 👎"
+            },
+            {
+              "id": "traces",
+              "col": 5,
+              "row": 0,
+              "label": "Traces & feedback",
+              "tone": "neutral"
+            },
+            {
+              "id": "monitor",
+              "col": 5,
+              "row": 1,
+              "label": "Evaluate production",
+              "tone": "neutral"
+            },
+            {
+              "id": "dashboard",
+              "col": 5,
+              "row": 2,
+              "label": "Dashboard & alerts",
+              "tone": "neutral"
+            }
+          ],
+          "edges": [
+            {
+              "from": "search",
+              "to": "parse",
+              "label": "PDFs"
+            },
+            {
+              "from": "parse",
+              "to": "embed",
+              "label": "chunks"
+            },
+            {
+              "from": "embed",
+              "to": "kb",
+              "label": "syncs"
+            },
+            {
+              "from": "register",
+              "to": "mcp",
+              "label": "exposes"
+            },
+            {
+              "from": "mcp",
+              "to": "tools",
+              "label": "MCP"
+            },
+            {
+              "from": "kb",
+              "to": "tools",
+              "label": "search"
+            },
+            {
+              "from": "app",
+              "to": "llm",
+              "label": "turn"
+            },
+            {
+              "from": "llm",
+              "to": "tools",
+              "label": "tool calls",
+              "both": true
+            },
+            {
+              "from": "llm",
+              "to": "memory",
+              "label": "history",
+              "both": true
+            },
+            {
+              "from": "memory",
+              "to": "tracing",
+              "label": "spans"
+            },
+            {
+              "from": "evaluate",
+              "to": "release",
+              "label": "then"
+            },
+            {
+              "from": "release",
+              "to": "app",
+              "label": "deploys"
+            },
+            {
+              "from": "chat",
+              "to": "tracing",
+              "label": "calls · 👍"
+            },
+            {
+              "from": "traces",
+              "to": "monitor",
+              "label": "reads",
+              "dashed": true
+            },
+            {
+              "from": "monitor",
+              "to": "dashboard",
+              "label": "updates",
+              "dashed": true
+            }
+          ],
+          "groups": [
+            {
+              "label": "① Prepare data · 01_fcr_pipeline · scheduled",
+              "tone": "primary",
+              "fill": true,
+              "nodes": [
+                "search",
+                "parse",
+                "embed",
+                "register",
+                "mcp",
+                "kb"
+              ]
+            },
+            {
+              "label": "Agent · Databricks App",
+              "tone": "primary",
+              "nodes": [
+                "tools",
+                "llm",
+                "memory",
+                "app",
+                "tracing"
+              ]
+            },
+            {
+              "label": "② Evaluate & release",
+              "tone": "primary",
+              "fill": true,
+              "nodes": [
+                "evaluate",
+                "release"
+              ]
+            },
+            {
+              "label": "③ Call the App",
+              "tone": "primary",
+              "fill": true,
+              "nodes": [
+                "chat"
+              ]
+            },
+            {
+              "label": "④ Monitor · lecture 6",
+              "tone": "neutral",
+              "nodes": [
+                "traces",
+                "monitor",
+                "dashboard"
+              ]
+            }
+          ],
+          "max_height": 470
+        }
+      ],
+      "notes": "Data is prepared once, in dev, by 01_fcr_pipeline and promoted to acc and prd (05_fcr_promote_data). The agent runs as a Databricks App in each environment, its tools reached through Lakebase pgvector and two managed MCP servers (Genie and the get_fcr_details UC function). Every turn is traced to Unity Catalog. Releases evaluate first, register the agent, then deploy acc and, after approval, prd, signing in with GitHub OIDC. Monitoring is lecture 6."
+    }
+  ]
+}

@@ -52,7 +52,7 @@ from openai import OpenAI
 from fcr_curator.agent_tools import ToolInputError, build_fcr_tools
 from fcr_curator.config import AgentSettings, ProjectConfig
 from fcr_curator.gateway import gateway_client, retry_when_rate_limited
-from fcr_curator.mcp import ToolInfo
+from fcr_curator.mcp import McpToolError, ToolInfo
 from fcr_curator.memory import LakebaseMemory
 from fcr_curator.tracing import record_token_usage, release_tags
 
@@ -202,7 +202,8 @@ class ToolLoop:
     def run_tool(self, name: str, arguments: str) -> str:
         """Run one tool call and return its result, or an error the model can act on.
 
-        Errors from the model's own arguments go back to it; anything else (an outage, a bug) propagates.
+        Errors from the model's own arguments go back to it, as does a managed MCP tool's failure (Genie, the UC
+        function), so one bad call doesn't end the turn; anything else (a bug in our own tools) propagates.
         """
         if name not in self.tools_by_name:
             return tool_error(f"Unknown tool {name!r}; use one of {', '.join(self.tools_by_name)}")
@@ -213,7 +214,7 @@ class ToolLoop:
         logger.info(f"Tool {name}({args})")
         try:
             return self.execute_tool(name, args)
-        except (ToolInputError, LookupError, TypeError) as error:
+        except (ToolInputError, LookupError, TypeError, McpToolError) as error:
             logger.warning(f"Tool {name} rejected {args}: {error}")
             return tool_error(str(error))
 

@@ -47,10 +47,8 @@ if "DATABRICKS_RUNTIME_VERSION" in os.environ:
 
 # COMMAND ----------
 
-import time
 from uuid import uuid4
 
-import mlflow
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.runtime import display
 from loguru import logger
@@ -60,6 +58,7 @@ from mlflow.types.responses import ResponsesAgentRequest
 from fcr_curator.agent import FCRAgent, response_text
 from fcr_curator.config import get_widget, load_config
 from fcr_curator.mcp import DEV_GENIE_SPACE_ID
+from fcr_curator.tracing import session_traces as wait_for_session_traces
 from fcr_curator.tracing import use_experiment
 
 # COMMAND ----------
@@ -71,9 +70,6 @@ os.environ["GIT_SHA"] = get_widget("git_sha", "local")  # The job passes the bun
 cfg = load_config("../../project_config.yml", env=ENV)
 experiment = use_experiment(cfg, cfg.experiment_name)
 logger.info(f"Tracing to {experiment.name} (id={experiment.experiment_id})")
-
-TRACE_WAIT_SECONDS = 180  # How long a search waits for new traces to reach Unity Catalog
-TRACE_POLL_SECONDS = 10
 
 # COMMAND ----------
 
@@ -96,27 +92,8 @@ def ask(question: str, session_id: str) -> str:
 
 
 def traces_of(session_id: str, expected: int = 1) -> list[Trace]:
-    """Return the session's traces, oldest first, waiting until `expected` of them can be searched.
-
-    Traces reach the Unity Catalog tables after a delay, so a search straight after a request can come
-    back empty. Raises TimeoutError if they haven't arrived after TRACE_WAIT_SECONDS.
-    """
-    deadline = time.monotonic() + TRACE_WAIT_SECONDS
-    while True:
-        traces = mlflow.search_traces(
-            locations=[experiment.experiment_id],
-            filter_string=f"request_metadata.`mlflow.trace.session` = '{session_id}'",
-            order_by=["timestamp_ms ASC"],
-            return_type="list",
-            flush=True,
-        )
-        if len(traces) >= expected:
-            return traces
-        if time.monotonic() > deadline:
-            raise TimeoutError(
-                f"{len(traces)} of {expected} traces for session {session_id} after {TRACE_WAIT_SECONDS}s"
-            )
-        time.sleep(TRACE_POLL_SECONDS)
+    """Return the session's traces in the agent's experiment, waiting for them to reach Unity Catalog."""
+    return wait_for_session_traces(experiment.experiment_id, session_id, expected)
 
 
 # COMMAND ----------

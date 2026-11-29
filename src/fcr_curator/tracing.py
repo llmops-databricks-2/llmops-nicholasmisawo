@@ -12,14 +12,15 @@ The course's lecture 4 setup (notebook 4.0) as functions the notebooks and the a
 """
 
 import os
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
 import mlflow
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service.catalog import PermissionsChange, Privilege, TableInfo, TableType
-from mlflow.entities import Experiment
+from mlflow.entities import Experiment, Trace
 from mlflow.entities.trace_location import UnityCatalog
 from mlflow.tracing.constant import SpanAttributeKey, TokenUsageKey
 
@@ -33,6 +34,9 @@ DATABRICKS_TRACKING_URI = "databricks"
 UNSET = "local"  # Release tags outside a deployment, so local runs are still distinguishable
 # What MLflow creates per prefix: <prefix>_otel_{spans,logs,metrics,annotations} and <prefix>_trace_{metadata,unified}
 TRACE_OBJECT_KINDS = ("otel", "trace")
+SESSION_FILTER = "request_metadata.`mlflow.trace.session` = '{session_id}'"
+TRACE_WAIT_SECONDS = 180  # How long a search waits for new traces to reach Unity Catalog
+TRACE_POLL_SECONDS = 10
 
 
 @dataclass(frozen=True)
@@ -128,6 +132,21 @@ def missing_trace_access(workspace: WorkspaceClient, grants: Iterable[TraceGrant
     return missing
 
 
+def ensure_trace_access(workspace: WorkspaceClient, grants: list[TraceGrant], principal: str) -> None:
+    """Grant principal what it still lacks on the trace objects, then check it holds everything.
+
+    Granting needs MANAGE on the objects; checking first means a principal already granted (by you, ahead of
+    a release) is left alone, so the release's own identity doesn't need MANAGE. RuntimeError if anything is
+    still missing afterwards.
+    """
+    missing = missing_trace_access(workspace, grants, principal)
+    if missing:
+        grant_trace_access(workspace, grants, principal)
+        missing = missing_trace_access(workspace, grants, principal)
+    if missing:
+        raise RuntimeError(f"{principal} still lacks trace access: {'; '.join(missing)}")
+
+
 def use_experiment(config: ProjectConfig, experiment_name: str) -> Experiment:
     """Send this process's traces to experiment_name, and let it search them through the config's warehouse.
 
@@ -165,3 +184,31 @@ def record_token_usage(usage: Any) -> None:  # noqa: ANN401 - the OpenAI SDK's C
             TokenUsageKey.TOTAL_TOKENS: usage.total_tokens,
         },
     )
+
+
+def session_traces(
+    experiment_id: str,
+    session_id: str,
+    expected: int = 1,
+    wait_seconds: float = TRACE_WAIT_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[Trace]:
+    """Return the session's traces, oldest first, waiting until `expected` of them can be searched.
+
+    Traces reach the Unity Catalog tables after a delay, so a search straight after a request can come back
+    empty. Raises TimeoutError, naming how many arrived, if fewer than expected have after wait_seconds.
+    """
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        traces = mlflow.search_traces(
+            locations=[experiment_id],
+            filter_string=SESSION_FILTER.format(session_id=session_id),
+            order_by=["timestamp_ms ASC"],
+            return_type="list",
+            flush=True,
+        )
+        if len(traces) >= expected:
+            return traces
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"{len(traces)} of {expected} traces for session {session_id} after {wait_seconds}s")
+        sleep(TRACE_POLL_SECONDS)

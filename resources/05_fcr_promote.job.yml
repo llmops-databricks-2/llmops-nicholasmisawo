@@ -1,0 +1,62 @@
+# Promote dev's FCR data into acc or prd (lecture 5), so the App there has data to answer from.
+#
+#   promote_tables      snapshot dev's knowledge base, register and entity list into this target's schema
+#   sync_lakebase       sync the knowledge base to Lakebase (the lecture 2 notebook, for this target)
+#   search_index        create the full-text index hybrid search uses
+#   uc_function         register get_fcr_details in this target's schema
+#   session_memory      create this target's session table
+#
+# Deployed with each target and run by the release workflow, as the target's own service principal: only it may
+# write the acc or prd schema. It needs USE SCHEMA on dev's schema, SELECT on its three tables and READ VOLUME on
+# its PDF volume, which the register and entity list views list. Rerunning it refreshes the copy. In dev it
+# refuses to run, since there's nothing to promote.
+
+resources:
+  jobs:
+    fcr_promote_data:
+      name: 05_fcr_promote_data-${bundle.target}  # Numbered in run order; the key stays, keeping its run history
+      budget_policy_id: ${var.usage_policy_id}
+      max_concurrent_runs: 1
+      parameters:
+        - name: env
+          default: ${bundle.target}
+        - name: source_env
+          default: dev
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl
+
+      tasks:
+        - task_key: promote_tables
+          environment_key: default
+          notebook_task:
+            notebook_path: ../notebooks/05_app/promote_tables.py
+
+        - task_key: sync_lakebase
+          depends_on:
+            - task_key: promote_tables
+          environment_key: default
+          notebook_task:
+            notebook_path: ../notebooks/02_retrieval/sync_knowledge_base_to_lakebase.py
+
+        - task_key: search_index
+          depends_on:
+            - task_key: sync_lakebase
+          environment_key: default
+          notebook_task:
+            notebook_path: ../notebooks/05_app/search_index.py
+
+        - task_key: uc_function
+          depends_on:
+            - task_key: promote_tables
+          environment_key: default
+          notebook_task:
+            notebook_path: ../notebooks/03_agent/register_uc_function.py
+
+        - task_key: session_memory
+          environment_key: default
+          notebook_task:
+            notebook_path: ../notebooks/03_agent/session_memory.py

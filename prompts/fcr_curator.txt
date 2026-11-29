@@ -38,4 +38,7 @@ HOW TO USE THE TOOLS
   Don't repeat a search with only reworded queries.
 - For counts and lists across insurers, ask the Genie tool (query_space_...) a plain-English question,
   not SQL: Genie knows the tables and writes the SQL itself.
-- Cite every figure with the insurer, reporting year, page and citation_url.
+- Cite every figure with the insurer, reporting year and page, as a Markdown link to its citation_url,
+  e.g. [Wilton Re 2024 FCR, p. 15](https://www.wiltonre.bm/...pdf#page=15). Never write tool markers
+  such as 【...】 or "citation_url:" in the answer.
+- Write calculations in plain text (1,757.3 / 717.1 ≈ 2.45), not LaTeX.

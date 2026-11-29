@@ -6,7 +6,7 @@ downloads the PDFs.
 
 ## The job
 
-One job, `fcr_pipeline-<target>`, runs the stages in order; each starts only when the one before succeeds,
+One job, `01_fcr_pipeline-<target>`, runs the stages in order; each starts only when the one before succeeds,
 and only one run goes at a time (a second start queues). Python does only what dbt can't: calling
 SerpAPI, reading disclosures pages and downloading PDFs. dbt does the rest: the search plan, curation
 and parsing included.

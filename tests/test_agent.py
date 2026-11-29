@@ -13,7 +13,7 @@ from mlflow.types.responses import ResponsesAgentRequest, ResponsesAgentResponse
 from fcr_curator.agent import FINAL_ANSWER_ATTEMPTS, NO_ANSWER, FCRAgent, ToolLoop, response_text
 from fcr_curator.agent_tools import ToolInputError
 from fcr_curator.config import AgentSettings
-from fcr_curator.mcp import ToolInfo
+from fcr_curator.mcp import McpToolError, ToolInfo
 from fcr_curator.tracing import record_token_usage
 
 SESSION = "session-1"
@@ -315,3 +315,23 @@ def test_a_refused_tool_call_marks_its_span_as_an_error_while_the_turn_succeeds(
     [exception] = [event for event in tool_span.events if event.name == "exception"]
     assert (str(trace.info.state), tool_span.status.status_code) == ("OK", SpanStatusCode.ERROR)
     assert exception.attributes["exception.message"] == "text is required"
+
+
+def test_loop_gives_a_failed_mcp_call_back_to_the_model_and_carries_on() -> None:
+    """A managed tool's failure (here Genie's, called with empty ids) is the model's to handle, not the end of the turn."""
+
+    def poll_response(conversation_id: str, message_id: str) -> str:
+        raise McpToolError("poll_response failed: conversation_id is required")
+
+    genie = ToolInfo(
+        name="poll_response", spec={"type": "function", "function": {"name": "poll_response"}}, exec_fn=poll_response
+    )
+    client = FakeClient(
+        reply(tool_calls=[tool_call("poll_response", '{"conversation_id": "", "message_id": ""}')]),
+        reply("Eligible capital was 1,757.3 against an ECR of 717.1."),
+    )
+
+    result = ToolLoop(client, "chat-model", (genie,), SETTINGS).run([{"role": "user", "content": "Wilton Re?"}])
+
+    assert result.answer == "Eligible capital was 1,757.3 against an ECR of 717.1."
+    assert "conversation_id is required" in client.requests[1][-1]["content"]
