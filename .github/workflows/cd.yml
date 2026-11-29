@@ -6,6 +6,10 @@
 name: cd
 
 on:
+  # TEMPORARY: release acc on a push to lecture5, to test OIDC before merging (a manual run needs this file on
+  # main). prd is still refused: its environment only accepts main. Remove before merging.
+  push:
+    branches: [lecture5]
   workflow_dispatch:
     inputs:
       promote_data:
@@ -27,7 +31,8 @@ jobs:
     uses: ./.github/workflows/deploy-environment.yml
     with:
       target: acc
-      promote_data: ${{ inputs.promote_data }}
+      # A push has no inputs; the TEMPORARY test run promotes dev's data, which acc needs on its first release
+      promote_data: ${{ github.event_name == 'push' || inputs.promote_data }}
 
   prd:
     needs: acc
