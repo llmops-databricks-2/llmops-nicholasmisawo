@@ -1,7 +1,7 @@
 # Promote dev's FCR data into acc or prd (lecture 5), so the App there has data to answer from.
 #
 #   promote_tables      snapshot dev's knowledge base, register and entity list into this target's schema
-#   sync_lakebase       sync the knowledge base to Lakebase (the lecture 2 notebook, for this target)
+#   sync_lakebase       fully re-sync the knowledge base to Lakebase (the lecture 2 notebook, for this target)
 #   search_index        create the full-text index hybrid search uses
 #   uc_function         register get_fcr_details in this target's schema
 #   session_memory      create this target's session table
@@ -22,6 +22,9 @@ resources:
           default: ${bundle.target}
         - name: source_env
           default: dev
+        # The promotion replaces the knowledge base, which the synced table's change feed can't follow
+        - name: full_refresh
+          default: "true"
       environments:
         - environment_key: default
           spec:

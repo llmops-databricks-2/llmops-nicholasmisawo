@@ -147,8 +147,39 @@ def _wait_for_refresh(workspace: WorkspaceClient, pipeline_id: str, update_id: s
     raise TimeoutError(f"Lakebase sync still running after {REFRESH_TIMEOUT_MINUTES} minutes (pipeline {pipeline_id})")
 
 
-def sync_to_lakebase(workspace: WorkspaceClient, name: str, spec: SyncedTableSyncedTableSpec) -> str:
+FINISHED_STATES = (UpdateInfoState.COMPLETED, UpdateInfoState.FAILED, UpdateInfoState.CANCELED)
+
+
+def active_update_id(workspace: WorkspaceClient, pipeline_id: str) -> str | None:
+    """Return the id of the pipeline's update still in progress, or None if none is.
+
+    A synced table's pipeline retries a failed update by itself, and a new update can't start while one runs.
+    """
+    updates = workspace.pipelines.get(pipeline_id).latest_updates or []
+    running = [update for update in updates if update.state not in FINISHED_STATES]
+    return running[0].update_id if running else None
+
+
+def wait_for_active_update(workspace: WorkspaceClient, pipeline_id: str) -> None:
+    """Wait for any update already in progress to finish, however it ends, so a new one can start."""
+    update_id = active_update_id(workspace, pipeline_id)
+    if update_id is None:
+        return
+    logger.info(f"Waiting for update {update_id} already in progress on pipeline {pipeline_id}")
+    try:
+        _wait_for_refresh(workspace, pipeline_id, update_id)
+    except RuntimeError as error:  # Its outcome doesn't matter: the update started next copies the data again
+        logger.warning(f"The update in progress ended without syncing: {error}")
+
+
+def sync_to_lakebase(
+    workspace: WorkspaceClient, name: str, spec: SyncedTableSyncedTableSpec, full_refresh: bool = False
+) -> str:
     """Create the synced table if it's missing, else refresh it and wait; return what was done.
+
+    A refresh normally copies only the rows that changed, read from the source's Change Data Feed. A full
+    refresh copies every row again: needed when the source table was replaced (CREATE OR REPLACE), which the
+    change feed can't follow, as promoting dev's data into acc or prd does.
 
     Raises RuntimeError if the sync fails, so the job run fails rather than reporting success.
     """
@@ -161,7 +192,9 @@ def sync_to_lakebase(workspace: WorkspaceClient, name: str, spec: SyncedTableSyn
         return "created"
 
     pipeline_id = synced.status.pipeline_id
-    logger.info(f"Refreshing synced table {name} (pipeline {pipeline_id}, state {synced.status.detailed_state})")
-    update_id = workspace.pipelines.start_update(pipeline_id).update_id
+    kind = "Fully refreshing" if full_refresh else "Refreshing"
+    logger.info(f"{kind} synced table {name} (pipeline {pipeline_id}, state {synced.status.detailed_state})")
+    wait_for_active_update(workspace, pipeline_id)
+    update_id = workspace.pipelines.start_update(pipeline_id, full_refresh=full_refresh).update_id
     _wait_for_refresh(workspace, pipeline_id, update_id)
-    return "refreshed"
+    return "fully refreshed" if full_refresh else "refreshed"
