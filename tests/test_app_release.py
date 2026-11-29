@@ -1,6 +1,7 @@
 """Tests for releasing the agent as a Databricks App: grants, the deploy lifecycle, calling it and reading answers."""
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from databricks.sdk.service.apps import ComputeState
@@ -14,6 +15,7 @@ from fcr_curator.app_release import (
     response_answer,
     runtime_credentials,
     stop_app,
+    wait_until_serving,
 )
 from fcr_curator.config import ProjectConfig
 
@@ -146,3 +148,43 @@ def test_response_answer_reads_only_the_message_text() -> None:
     }
 
     assert response_answer(body) == "Eligible capital was 1,757.3."
+
+
+def serving(*statuses: int) -> tuple[object, list[int]]:
+    """Patch requests.get to answer each status in turn, recording the polls."""
+    answers, polls = list(statuses), []
+
+    def get(url: str, headers: dict, timeout: int) -> SimpleNamespace:
+        polls.append(answers[0])
+        return SimpleNamespace(status_code=answers.pop(0) if len(answers) > 1 else answers[0])
+
+    return patch("fcr_curator.app_release.requests.get", get), polls
+
+
+STARTING_APP = SimpleNamespace(name=APP, url="https://fcr-nicholasmisawo-dev.example")
+
+
+def test_wait_until_serving_waits_out_the_starting_502s() -> None:
+    """The gap between "deployment done" and the server listening is waited out, not reported as a failure."""
+    patched, polls = serving(502, 503, 200)
+
+    with patched:
+        wait_until_serving(STARTING_APP, "token", sleep=lambda seconds: None)
+
+    assert polls == [502, 503, 200]
+
+
+def test_wait_until_serving_raises_at_once_on_an_answer_waiting_wont_fix() -> None:
+    """A 401 means the caller can't use the App; polling longer wouldn't help."""
+    patched, _ = serving(401)
+
+    with patched, pytest.raises(RuntimeError, match="HTTP 401"):
+        wait_until_serving(STARTING_APP, "token", sleep=lambda seconds: None)
+
+
+def test_wait_until_serving_gives_up_after_its_wait() -> None:
+    """An App that never starts serving fails the release instead of hanging it."""
+    patched, _ = serving(502)
+
+    with patched, pytest.raises(TimeoutError, match="HTTP 502"):
+        wait_until_serving(STARTING_APP, "token", wait_seconds=0, sleep=lambda seconds: None)

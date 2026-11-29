@@ -15,6 +15,8 @@ bundle's uploaded source is deployed. The caller then exchanges its Databricks t
 to the App (Apps don't accept a personal access token), and calls the App's Responses API.
 """
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import quote
 
@@ -30,6 +32,10 @@ CLIENT_ID_SECRET = "databricks_client_id"
 CLIENT_SECRET_SECRET = "databricks_client_secret"
 APP_COMMAND = ["uv", "run", "--no-dev", "start-server"]  # --no-dev: the App doesn't need databricks-connect
 TOKEN_EXCHANGE_TIMEOUT_SECONDS = 30
+# A deployment is reported done a few seconds before the server listens; until then the App answers 502 or 503
+SERVING_WAIT_SECONDS = 180
+SERVING_POLL_SECONDS = 5
+NOT_YET_SERVING = {502, 503, 504}
 
 
 def read_uc_secret(workspace: WorkspaceClient, full_name: str) -> str:
@@ -125,6 +131,30 @@ def app_oauth_token(workspace: WorkspaceClient, app: App) -> str:
     )
     response.raise_for_status()
     return response.json()["access_token"]
+
+
+def wait_until_serving(
+    app: App,
+    token: str,
+    wait_seconds: float = SERVING_WAIT_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Return once the App's page answers, polling while it's still starting; TimeoutError if it never does.
+
+    Databricks reports a deployment done a few seconds before the App's server listens, and a call in that gap
+    gets a 502. Any other failure (a 401, a 404) isn't a matter of waiting, so it's raised at once.
+    """
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        status = requests.get(app.url, headers={"Authorization": f"Bearer {token}"}, timeout=30).status_code
+        if status == 200:
+            return
+        if status not in NOT_YET_SERVING:
+            raise RuntimeError(f"{app.name} answered HTTP {status} while starting")
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"{app.name} still answered HTTP {status} after {wait_seconds}s")
+        logger.info(f"{app.name} isn't serving yet (HTTP {status}); waiting")
+        sleep(SERVING_POLL_SECONDS)
 
 
 @dataclass(frozen=True)

@@ -40,6 +40,7 @@ from fcr_curator.app_release import (
     deploy_app,
     grant_app_secret_access,
     stop_app,
+    wait_until_serving,
 )
 from fcr_curator.config import get_widget, load_config
 from fcr_curator.mcp import DEV_GENIE_SPACE_ID
@@ -108,7 +109,9 @@ try:
     )
     logger.info(f"Deployed {app.active_deployment.deployment_id}: {app.app_status.state}")
 
-    result = call_app(app, app_oauth_token(workspace, app), QUESTION, session_id, f"req-{uuid4()}")
+    token = app_oauth_token(workspace, app)
+    wait_until_serving(app, token)  # The deployment is reported done a few seconds before the server listens
+    result = call_app(app, token, QUESTION, session_id, f"req-{uuid4()}")
     logger.info(f"HTTP {result.status_code}\n{result.answer}")
     if result.status_code != 200:
         raise RuntimeError(f"The App answered HTTP {result.status_code}: {result.answer}")
