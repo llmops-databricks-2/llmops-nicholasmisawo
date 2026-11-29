@@ -2,7 +2,7 @@
 
 The data pipeline (search, download, parse, chunk, embed) runs in dev only: running it again per environment
 would repeat hours of compute and the SerpAPI search budget. Instead the target's own service principal,
-which alone may write the acc or prd schema, deep-clones dev's three finished tables:
+which alone may write the acc or prd schema, snapshots dev's three finished tables:
 
 | Table | Used by |
 |---|---|
@@ -10,8 +10,11 @@ which alone may write the acc or prd schema, deep-clones dev's three finished ta
 | fcr_register | the get_fcr_details UC function and the Genie space |
 | dim_fcr_entities | the same |
 
-A deep clone copies the data and the table's properties; rerunning it brings the copy up to date. Change Data
-Feed is switched on explicitly, since the Lakebase sync reads the copy through it.
+Each is copied as a plain Delta table (CREATE OR REPLACE TABLE ... AS SELECT), not deep-cloned: fcr_register and
+dim_fcr_entities are dbt views, which can't be cloned, and they list dev's PDF volume each time they're read.
+As snapshots, acc's and prd's copies depend on nothing in dev once copied. Reading the views during the copy
+needs READ VOLUME on dev's volume. Rerunning refreshes the copy. Change Data Feed is switched on, since the
+Lakebase sync reads the knowledge base through it.
 """
 
 import time
@@ -43,13 +46,13 @@ class Promotion:
             raise ValueError(f"Nothing to promote: source and target are both {self.source_schema}")
 
     def statements(self) -> list[str]:
-        """Return the SQL that copies each table and turns on the Change Data Feed the Lakebase sync reads."""
-        statements = []
-        for table in PROMOTED_TABLES:
-            target = f"{self.target_schema}.{table}"
-            statements.append(f"CREATE OR REPLACE TABLE {target} DEEP CLONE {self.source_schema}.{table}")
-            statements.append(f"ALTER TABLE {target} SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
-        return statements
+        """Return the SQL that snapshots each table, with the Change Data Feed the Lakebase sync reads."""
+        return [
+            f"CREATE OR REPLACE TABLE {self.target_schema}.{table} "
+            f"TBLPROPERTIES (delta.enableChangeDataFeed = true) "
+            f"AS SELECT * FROM {self.source_schema}.{table}"
+            for table in PROMOTED_TABLES
+        ]
 
 
 def run_statements(

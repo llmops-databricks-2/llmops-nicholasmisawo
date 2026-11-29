@@ -10,21 +10,19 @@ from fcr_curator.promotion import Promotion, run_statements
 PROMOTION = Promotion(source_schema="llmops_dev.nicholasmisawo", target_schema="llmops_acc.nicholasmisawo")
 
 
-def test_promotion_deep_clones_the_three_tables_the_app_needs() -> None:
-    """The knowledge base, register and entity list are copied from dev into the target schema."""
-    clones = [statement for statement in PROMOTION.statements() if "DEEP CLONE" in statement]
-
-    assert clones == [
-        f"CREATE OR REPLACE TABLE llmops_acc.nicholasmisawo.{table} DEEP CLONE llmops_dev.nicholasmisawo.{table}"
+def test_promotion_snapshots_the_three_tables_the_app_needs() -> None:
+    """The knowledge base, register and entity list are copied from dev as plain tables, views included."""
+    assert PROMOTION.statements() == [
+        f"CREATE OR REPLACE TABLE llmops_acc.nicholasmisawo.{table} "
+        "TBLPROPERTIES (delta.enableChangeDataFeed = true) "
+        f"AS SELECT * FROM llmops_dev.nicholasmisawo.{table}"
         for table in ("fcr_knowledge_base", "fcr_register", "dim_fcr_entities")
     ]
 
 
-def test_promotion_turns_on_the_change_data_feed_the_lakebase_sync_reads() -> None:
-    """Each copy has its Change Data Feed on, or the synced table can't follow it."""
-    feeds = [statement for statement in PROMOTION.statements() if "enableChangeDataFeed = true" in statement]
-
-    assert len(feeds) == 3
+def test_promotion_never_clones_since_two_of_the_tables_are_views() -> None:
+    """fcr_register and dim_fcr_entities are dbt views, which a DEEP CLONE refuses."""
+    assert not any("CLONE" in statement for statement in PROMOTION.statements())
 
 
 def test_promotion_refuses_to_copy_a_schema_onto_itself() -> None:
@@ -59,5 +57,5 @@ def test_run_statements_names_the_statement_and_error_that_failed() -> None:
         get_statement=None,
     )
 
-    with pytest.raises(RuntimeError, match="DEEP CLONE.*does not have SELECT"):
-        run_statements(SimpleNamespace(statement_execution=api), "wh", ["CREATE OR REPLACE TABLE t DEEP CLONE s"])
+    with pytest.raises(RuntimeError, match="AS SELECT.*does not have SELECT"):
+        run_statements(SimpleNamespace(statement_execution=api), "wh", ["CREATE OR REPLACE TABLE t AS SELECT * FROM s"])

@@ -2,13 +2,14 @@
 # MAGIC %md
 # MAGIC # Promote dev's FCR data into this environment
 # MAGIC
-# MAGIC Deep-clones dev's finished tables (`fcr_knowledge_base`, `fcr_register`, `dim_fcr_entities`) into this
+# MAGIC Snapshots dev's finished tables (`fcr_knowledge_base`, `fcr_register`, `dim_fcr_entities`) into this
 # MAGIC environment's schema (`promotion.py`), so the App in acc or prd has data to answer from. The rest of the
 # MAGIC `fcr_promote_data` job then syncs the knowledge base to Lakebase, indexes it for search, registers the UC
 # MAGIC function and creates the session table.
 # MAGIC
 # MAGIC Runs as the environment's own service principal, which alone may write its schema; that service principal
-# MAGIC needs `SELECT` on dev's three tables. Uses no SerpAPI searches and no embedding calls.
+# MAGIC needs `USE SCHEMA` on dev's schema, `SELECT` on its three tables, and `READ VOLUME` on its PDF volume (the
+# MAGIC register and entity list are views that list it). Uses no SerpAPI searches and no embedding calls.
 
 # COMMAND ----------
 

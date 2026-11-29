@@ -1,13 +1,14 @@
 # Promote dev's FCR data into acc or prd (lecture 5), so the App there has data to answer from.
 #
-#   promote_tables      deep-clone dev's knowledge base, register and entity list into this target's schema
+#   promote_tables      snapshot dev's knowledge base, register and entity list into this target's schema
 #   sync_lakebase       sync the knowledge base to Lakebase (the lecture 2 notebook, for this target)
 #   search_index        create the full-text index hybrid search uses
 #   uc_function         register get_fcr_details in this target's schema
 #   session_memory      create this target's session table
 #
 # Deployed with each target and run by the release workflow, as the target's own service principal: only it may
-# write the acc or prd schema. It needs SELECT on dev's three tables. Rerunning it refreshes the copy. In dev it
+# write the acc or prd schema. It needs USE SCHEMA on dev's schema, SELECT on its three tables and READ VOLUME on
+# its PDF volume, which the register and entity list views list. Rerunning it refreshes the copy. In dev it
 # refuses to run, since there's nothing to promote.
 
 resources:
