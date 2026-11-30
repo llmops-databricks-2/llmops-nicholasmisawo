@@ -11,6 +11,12 @@ with no token.
 - **Sources** under an answer link each figure to the FCR page it came from, so it can be checked: the pages
   the agent read (extract_fcr_content), and any page a search returned whose passage states a figure that's
   in the answer (search_fcr). The model doesn't always link its own citations; these are always shown.
+- **Charts**: when an answer comes from Genie's data, its result table is drawn as a bar chart under the
+  answer (counts by class, say); a list of names is charted by its category column. Genie results that
+  carry an FCR's file_url become Sources too, and page markers the model writes (【2024-p 17】) become links.
+- **Checked figures**: amounts in an answer that no tool returned are flagged under it. A table in the answer
+  is charted only when every figure in it came from a tool, so a chart never lends weight to a guess.
+- **Ask again** resends a question whose answer failed, or ran out of tool calls.
 - **Copy** puts the answer's Markdown on the clipboard. **Thumbs up or down** is sent to /feedback and
   recorded in MLflow on the answer's trace, whose id /responses returns when asked (x-mlflow-return-trace-id).
 
@@ -29,6 +35,7 @@ ASK_PAGE = r"""<!doctype html>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   :root {
     --bg: #f6f7f9; --surface: #ffffff; --panel: #eef1f5; --text: #1d2330; --muted: #5d6576; --line: #dfe3ea;
@@ -133,6 +140,12 @@ ASK_PAGE = r"""<!doctype html>
   .action:hover { color: var(--accent); border-color: var(--accent); }
   .action.chosen { color: var(--good); border-color: var(--good); }
   .action:disabled { cursor: default; }
+  .chart { margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+  .chart h4 { margin: 0 0 .4rem; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .chart .canvas { position: relative; height: 15rem; }
+  .unchecked { margin-top: .6rem; padding: .45rem .6rem; border-radius: 6px; font-size: 13px;
+    color: var(--danger); border: 1px solid var(--danger); }
+  .retry { margin-top: .5rem; }
   .error { color: var(--danger); }
   .error a { color: var(--danger); font-weight: 600; }
   .typing { display: inline-flex; gap: .3rem; align-items: center; color: var(--muted); font-size: 14px; }
@@ -186,29 +199,43 @@ ASK_PAGE = r"""<!doctype html>
     "How did Wilton Re's solvency compare with its enhanced capital requirement in 2024?",
     "How many listed insurers have no FCR yet, by licence class?",
     "Which Class 4 insurers have an FCR for 2024?",
+    "Which entities reported both 2024 and 2025 FCRs?",
   ];
+  const NUMERIC_TYPES = ["LONG", "INT", "INTEGER", "SHORT", "BYTE", "BIGINT", "DOUBLE", "FLOAT", "DECIMAL"];
+  const MAX_CHART_BARS = 30;
   // A figure as FCRs print it (1,757.3 or 717.1 or 142%): what a source passage must state to back the answer
   const FIGURE = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,}%/g;
+  // An amount as FCRs print it (1,757.3): worked-out ratios and percentages are left out of the check.
+  const AMOUNT = /\d{1,3}(?:,\d{3})+(?:\.\d+)?/g;
+  // Any number an amount could be worked out from, 717.1 included.
+  const NUMBER = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{3,}/g;
+  // The agent's answer when its tool calls ran out (agent.NO_ANSWER), worth asking again.
+  const NO_ANSWER = "I couldn't answer within the tool calls allowed";
 
   DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener"); }
   });
 
-  // Tool markers the model sometimes copies: a citation_url one becomes a link, any other is dropped.
-  function linkCitations(text) {
+  // Tool markers the model sometimes copies: a citation_url one, or one naming a year and page that a tool
+  // returned (【2024-p 17】), becomes a link; any other is dropped.
+  function linkCitations(text, passages = []) {
     return text
       .replace(/【\s*citation_url\s*:\s*(https?:\/\/[^\s】]+)\s*】/g, (_, url) => {
         const page = (url.match(/#page=(\d+)/) || [])[1];
         return ` [${page ? "p. " + page : "source"}](${url})`;
       })
+      .replace(/【[^】]*?((?:19|20)\d\d)[^】\d]*?p(?:age|\.)?\s*(\d+)[^】]*】/g, (marker, year, page) => {
+        const passage = passages.find((p) => String(p.reporting_year) === year && String(p.page) === page);
+        return passage ? ` [${year}, p. ${page}](${passage.citation_url})` : "";
+      })
       .replace(/【[^】]*】/g, "");
   }
 
   // Maths is set aside before Markdown, which would eat its backslashes, then typeset with KaTeX.
-  function renderAnswer(text) {
+  function renderAnswer(text, passages = []) {
     const maths = [];
     const keep = (tex, display) => `@@MATH${maths.push({ tex, display }) - 1}@@`;
-    const source = linkCitations(text)
+    const source = linkCitations(text, passages)
       .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => keep(tex, true))
       .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => keep(tex, true))
       .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => keep(tex, false));
@@ -238,19 +265,157 @@ ASK_PAGE = r"""<!doctype html>
     return [...pages];
   }
 
-  // Sources for checking the answer: pages read, plus search passages that state one of the answer's figures.
+  // Every passage and page the agent's search and extract tools returned, for linking page markers.
+  function passagesOf(output) {
+    return [...toolOutputs(output, "search_fcr").flat(), ...toolOutputs(output, "extract_fcr_content")]
+      .filter((passage) => passage && passage.citation_url);
+  }
+
+  // The answer mentions page N of a year's FCR ("p. 17", "page 17", alongside "2024").
+  function mentionsPage(answer, passage) {
+    const page = new RegExp(`\\b(?:p\\.?|page)\\s*${passage.page}\\b`, "i");
+    return page.test(answer) && answer.includes(String(passage.reporting_year));
+  }
+
+  // Sources for checking the answer: pages read; search passages stating one of the answer's figures or
+  // mentioned by page; and FCRs listed by Genie with their file_url.
   function sourcesFor(output, answer) {
     const sources = new Map(pagesRead(output).map(([url, label]) => [url, { label, figures: [] }]));
     const figures = [...new Set((answer.replace(/[   ]/g, "").match(FIGURE) || []))];
     toolOutputs(output, "search_fcr").flat().forEach((passage) => {
       if (!passage || !passage.citation_url) return;
       const stated = figures.filter((figure) => (passage.excerpt || "").includes(figure));
-      if (!stated.length) return;
+      if (!stated.length && !mentionsPage(answer, passage)) return;
       const source = sources.get(passage.citation_url) || { label: pageLabel(passage), figures: [] };
       source.figures = [...new Set([...source.figures, ...stated])];
       sources.set(passage.citation_url, source);
     });
+    genieTables(output).forEach((table) => {
+      const column = (name) => table.columns.findIndex((c) => c.name.toLowerCase() === name);
+      const url = column("file_url");
+      if (url < 0) return;
+      const name = [column("registered_name"), column("name"), column("institution")].find((i) => i >= 0);
+      const year = column("reporting_year");
+      table.rows.forEach((row) => {
+        if (!row[url]) return;
+        const label = [name >= 0 ? row[name] : "FCR", year >= 0 ? row[year] : ""].join(" ").trim() + " FCR";
+        if (!sources.has(row[url])) sources.set(row[url], { label, figures: [] });
+      });
+    });
     return [...sources].map(([url, source]) => [url, source.label, source.figures]);
+  }
+
+  // Genie's results: each query's columns (name, type) and rows, from its MCP tool outputs.
+  function genieTables(output) {
+    const names = {};
+    output.filter((item) => item.type === "function_call").forEach((item) => { names[item.call_id] = item.name; });
+    const tables = [];
+    output.filter((item) => item.type === "function_call_output" && /^(query_space|poll_response)/.test(names[item.call_id] || ""))
+      .forEach((item) => {
+        let parsed;
+        try { parsed = JSON.parse(item.output); } catch (_) { return; }
+        ((parsed.content || {}).queryAttachments || []).forEach((attachment) => {
+          const response = attachment.statement_response || {};
+          const columns = (((response.manifest || {}).schema || {}).columns || [])
+            .map((column) => ({ name: column.name, type: (column.type_name || "").toUpperCase() }));
+          const rows = ((response.result || {}).data_array || []).map((row) =>
+            (row.values || row).map((value) => (value && typeof value === "object")
+              ? (value.string_value ?? value.double_value ?? value.long_value ?? null) : value));
+          if (columns.length && rows.length) tables.push({ columns, rows, title: attachment.description || "" });
+        });
+      });
+    return tables;
+  }
+
+  // A bar chart for a Genie table: one label column and the numeric ones, or, for a list of names, the count
+  // per value of its category column. Null when the table has no shape worth charting.
+  function chartFor(table) {
+    // A year is a label rather than a measure, and a link is neither.
+    const kept = table.columns.map((c, i) => ({ ...c, i })).filter((c) => !/url|link/i.test(c.name));
+    const measure = (c) => NUMERIC_TYPES.includes(c.type) && !/year/i.test(c.name);
+    const numeric = kept.filter(measure).map((c) => c.i);
+    const text = kept.filter((c) => !measure(c)).map((c) => c.i);
+    if (numeric.length && text.length && table.rows.length >= 2 && table.rows.length <= MAX_CHART_BARS) {
+      const label = text[0];
+      return {
+        title: `${table.columns[numeric[0]].name.replace(/_/g, " ")} by ${table.columns[label].name.replace(/_/g, " ")}`,
+        labels: table.rows.map((row) => row[label]),
+        series: numeric.map((i) => ({ name: table.columns[i].name.replace(/_/g, " "), values: table.rows.map((row) => Number(row[i])) })),
+      };
+    }
+    if (!numeric.length && text.length >= 2 && table.rows.length >= 3) {
+      // Group by the column with the fewest distinct values (the class, not the name).
+      const distinct = (i) => new Set(table.rows.map((row) => row[i])).size;
+      const [category] = text.filter((i) => distinct(i) >= 2 && distinct(i) <= 10 && distinct(i) < table.rows.length)
+        .sort((a, b) => distinct(a) - distinct(b));
+      if (category === undefined) return null;
+      const counts = new Map();
+      table.rows.forEach((row) => counts.set(row[category], (counts.get(row[category]) || 0) + 1));
+      const sorted = [...counts].sort((a, b) => b[1] - a[1]);
+      const what = table.columns[category].name.replace(/_/g, " ");
+      return { title: `count by ${what}`, labels: sorted.map(([label]) => label), series: [{ name: "count", values: sorted.map(([, n]) => n) }] };
+    }
+    return null;
+  }
+
+  // Everything the tools returned this turn, as one text to look figures up in.
+  function toolText(output) {
+    return output.filter((item) => item.type === "function_call_output")
+      .map((item) => String(item.output || "")).join("\n").replace(/[   ]/g, "");
+  }
+
+  // Whether a tool returned this figure, as printed (1,757.3) or as a plain number (1757.3, from Genie).
+  function returnedBy(figure, returned) {
+    return returned.includes(figure) || returned.replace(/,/g, "").includes(figure.replace(/,/g, ""));
+  }
+
+  // Amounts the answer states that no tool returned: likely made up, so they're shown as unchecked. An amount
+  // that is the sum or difference of two returned ones (eligible capital minus the ECR) was worked out, not made up.
+  function uncheckedFigures(answer, returned) {
+    const text = answer.replace(/[   ]/g, "");
+    const amounts = [...new Set(text.match(AMOUNT) || [])];
+    const value = (amount) => Number(amount.replace(/,/g, ""));
+    const checked = [...new Set(text.match(NUMBER) || [])].filter((number) => returnedBy(number, returned)).map(value);
+    const workedOut = (amount) => checked.some((first, i) => checked.some((second, j) => i !== j
+      && [first - second, first + second].some((result) => Math.abs(result - value(amount)) < 0.051)));
+    return amounts.filter((amount) => !returnedBy(amount, returned) && !workedOut(amount));
+  }
+
+  // The Markdown tables in an answer, as header and rows of cell text.
+  function answerTables(text) {
+    const tables = [];
+    let lines = [];
+    const flush = () => {
+      if (lines.length >= 3 && /^\|?\s*:?-{3,}/.test(lines[1])) {
+        const cells = (line) => line.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map((cell) => cell.trim());
+        tables.push({ header: cells(lines[0]), rows: lines.slice(2).map(cells) });
+      }
+      lines = [];
+    };
+    text.split("\n").forEach((line) => (line.trim().startsWith("|") ? lines.push(line.trim()) : flush()));
+    flush();
+    return tables;
+  }
+
+  // A chart for a table in the answer: the first column labels the bars, and each column whose cells
+  // all start with an amount is a series. Only drawn when every one of those amounts came from a tool.
+  function tableChart(table, returned) {
+    const amount = (cell) => {
+      const match = String(cell || "").replace(/\*/g, "").match(/^[$£€]?\s*(\d[\d,]*(?:\.\d+)?)/);
+      return match ? match[1] : null;
+    };
+    const rows = table.rows.filter((row) => row.length === table.header.length && amount(row[1]) !== null);
+    if (rows.length < 2 || rows.length > MAX_CHART_BARS) return null;
+    const columns = table.header.map((_, i) => i).slice(1)
+      .filter((i) => !/year|page|source|%|change|direction/i.test(table.header[i]) && rows.every((row) => amount(row[i]) !== null));
+    if (!columns.length) return null;
+    const figures = columns.flatMap((i) => rows.map((row) => amount(row[i])));
+    if (!figures.every((figure) => returnedBy(figure, returned))) return null;
+    return {
+      title: columns.map((i) => table.header[i]).join(" and "),
+      labels: rows.map((row) => row[0].replace(/\*|\[|\]\([^)]*\)/g, "")),
+      series: columns.map((i) => ({ name: table.header[i], values: rows.map((row) => Number(amount(row[i]).replace(/,/g, ""))) })),
+    };
   }
 
   function toolsUsed(output) {
@@ -440,6 +605,22 @@ ASK_PAGE = r"""<!doctype html>
     return button;
   }
 
+  // Asks a failed question again, in place of the failed answer.
+  function retryButton(message) {
+    const button = actionButton("↻ Ask again", "Send this question again", () => retry(message));
+    button.classList.add("retry");
+    button.disabled = !message.question || send.disabled;
+    return button;
+  }
+
+  function retry(message) {
+    const conversation = current();
+    const at = conversation.messages.indexOf(message);
+    if (at < 1 || send.disabled) return;
+    conversation.messages.splice(at - 1, 2);
+    ask(message.question);
+  }
+
   async function copyAnswer(message, button) {
     try {
       await navigator.clipboard.writeText(message.text);
@@ -486,10 +667,22 @@ ASK_PAGE = r"""<!doctype html>
         link.href = "#"; link.textContent = " Reload now";
         link.addEventListener("click", (event) => { event.preventDefault(); location.reload(); });
         answer.firstChild.append(link);
+      } else {
+        bubble.append(retryButton(message));
       }
       return row;
     }
-    answer.innerHTML = renderAnswer(message.text);
+    answer.innerHTML = renderAnswer(message.text, message.passages || []);
+    (message.charts || []).forEach((chart) => bubble.append(chartBlock(chart)));
+    if (message.unchecked && message.unchecked.length) {
+      const warning = document.createElement("div");
+      warning.className = "unchecked";
+      const shown = message.unchecked.slice(0, 8).join(", ") + (message.unchecked.length > 8 ? ", …" : "");
+      warning.textContent = `⚠ ${message.unchecked.length} figure${message.unchecked.length > 1 ? "s" : ""} in this answer`
+        + ` didn't come from any FCR the agent read (${shown}). Treat them as unchecked.`;
+      bubble.append(warning);
+    }
+    if ((message.text || "").startsWith(NO_ANSWER)) bubble.append(retryButton(message));
 
     if (message.sources && message.sources.length) {
       const sources = document.createElement("div");
@@ -541,6 +734,37 @@ ASK_PAGE = r"""<!doctype html>
     return row;
   }
 
+  // A bar chart drawn with Chart.js, in the page's own colours; horizontal when the labels are long.
+  function chartBlock(chart) {
+    const block = document.createElement("div");
+    block.className = "chart";
+    block.innerHTML = '<h4></h4><div class="canvas"><canvas></canvas></div>';
+    block.querySelector("h4").textContent = chart.title;
+    if (typeof Chart === "undefined") return block;
+    const style = getComputedStyle(document.documentElement);
+    const color = (name) => style.getPropertyValue(name).trim();
+    const horizontal = chart.labels.some((label) => String(label).length > 18);
+    const palette = [color("--accent"), color("--good"), color("--muted")];
+    requestAnimationFrame(() => new Chart(block.querySelector("canvas"), {
+      type: "bar",
+      data: {
+        labels: chart.labels,
+        datasets: chart.series.map((series, i) => ({
+          label: series.name, data: series.values, backgroundColor: palette[i % palette.length], borderRadius: 4,
+        })),
+      },
+      options: {
+        indexAxis: horizontal ? "y" : "x", maintainAspectRatio: false,
+        plugins: { legend: { display: chart.series.length > 1, labels: { color: color("--text") } } },
+        scales: {
+          x: { ticks: { color: color("--muted") }, grid: { color: color("--line") } },
+          y: { ticks: { color: color("--muted") }, grid: { color: color("--line") } },
+        },
+      },
+    }));
+    return block;
+  }
+
   function render() {
     renderSidebar();
     const conversation = current();
@@ -560,7 +784,7 @@ ASK_PAGE = r"""<!doctype html>
       conversation.title = question.length > 60 ? question.slice(0, 57) + "…" : question;
     }
     conversation.messages.push({ role: "user", text: question });
-    const reply = { role: "agent", pending: true };
+    const reply = { role: "agent", pending: true, question };
     conversation.messages.push(reply);
     conversation.updated = Date.now();
     textarea.value = ""; textarea.style.height = "";
@@ -589,6 +813,13 @@ ASK_PAGE = r"""<!doctype html>
           .flatMap((item) => item.content || []).filter((part) => part.type === "output_text")
           .map((part) => part.text).join("\n");
         reply.sources = sourcesFor(output, reply.text);
+        reply.passages = passagesOf(output).map(({ reporting_year, page, citation_url }) => ({ reporting_year, page, citation_url }));
+        const returned = toolText(output);
+        reply.unchecked = uncheckedFigures(reply.text, returned);
+        reply.charts = [
+          ...genieTables(output).map(chartFor),
+          ...answerTables(reply.text).map((table) => tableChart(table, returned)),
+        ].filter(Boolean);
         reply.tools = toolsUsed(output);
         reply.traceId = (body.metadata || {}).trace_id || null;
       }
