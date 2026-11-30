@@ -101,3 +101,8 @@ def test_page_flags_figures_no_tool_returned() -> None:
 def test_page_charts_an_answer_table_only_when_every_figure_came_from_a_tool() -> None:
     """A chart lends weight to numbers, so a table is charted only when all of them were returned by a tool."""
     assert "if (!figures.every((figure) => returnedBy(figure, returned))) return null;" in ASK_PAGE
+
+
+def test_page_does_not_flag_a_difference_of_two_returned_figures() -> None:
+    """Eligible capital minus the ECR (1,757.3 - 717.1 = 1,040.2) is worked out, not made up."""
+    assert "[first - second, first + second]" in ASK_PAGE

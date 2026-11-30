@@ -207,6 +207,8 @@ ASK_PAGE = r"""<!doctype html>
   const FIGURE = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,}%/g;
   // An amount as FCRs print it (1,757.3): worked-out ratios and percentages are left out of the check.
   const AMOUNT = /\d{1,3}(?:,\d{3})+(?:\.\d+)?/g;
+  // Any number an amount could be worked out from, 717.1 included.
+  const NUMBER = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{3,}/g;
   // The agent's answer when its tool calls ran out (agent.NO_ANSWER), worth asking again.
   const NO_ANSWER = "I couldn't answer within the tool calls allowed";
 
@@ -367,10 +369,16 @@ ASK_PAGE = r"""<!doctype html>
     return returned.includes(figure) || returned.replace(/,/g, "").includes(figure.replace(/,/g, ""));
   }
 
-  // Amounts the answer states that no tool returned: likely made up, so they're shown as unchecked.
+  // Amounts the answer states that no tool returned: likely made up, so they're shown as unchecked. An amount
+  // that is the sum or difference of two returned ones (eligible capital minus the ECR) was worked out, not made up.
   function uncheckedFigures(answer, returned) {
-    const amounts = answer.replace(/[   ]/g, "").match(AMOUNT) || [];
-    return [...new Set(amounts)].filter((amount) => !returnedBy(amount, returned));
+    const text = answer.replace(/[   ]/g, "");
+    const amounts = [...new Set(text.match(AMOUNT) || [])];
+    const value = (amount) => Number(amount.replace(/,/g, ""));
+    const checked = [...new Set(text.match(NUMBER) || [])].filter((number) => returnedBy(number, returned)).map(value);
+    const workedOut = (amount) => checked.some((first, i) => checked.some((second, j) => i !== j
+      && [first - second, first + second].some((result) => Math.abs(result - value(amount)) < 0.051)));
+    return amounts.filter((amount) => !returnedBy(amount, returned) && !workedOut(amount));
   }
 
   // The Markdown tables in an answer, as header and rows of cell text.
