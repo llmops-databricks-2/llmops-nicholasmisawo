@@ -47,3 +47,32 @@ def test_page_lists_sessions_with_rename_move_and_delete() -> None:
     assert '<div class="side-label">Sessions</div>' in ASK_PAGE
     for action in ('["Rename"', '["Move up"', '["Move down"', '["Delete"'):
         assert action in ASK_PAGE
+
+
+def test_page_suggests_the_question_about_entities_reporting_both_years() -> None:
+    """Asking which entities reported both 2024 and 2025 FCRs is one click from the empty chat."""
+    assert '"Which entities reported both 2024 and 2025 FCRs?"' in ASK_PAGE
+
+
+def test_page_charts_genie_results_with_chartjs() -> None:
+    """A Genie result table is drawn as a chart under the answer, and kept with the message to redraw on reload."""
+    assert "Chart.js/4.4.1/chart.umd.min.js" in ASK_PAGE
+    assert "reply.charts = genieTables(output).map(chartFor)" in ASK_PAGE
+    assert "(message.charts || []).forEach" in ASK_PAGE
+
+
+def test_page_never_charts_years_or_links_as_measures() -> None:
+    """A reporting_year is a label and a file_url is neither, so neither is drawn as a bar's height."""
+    assert "!/year/i.test(c.name)" in ASK_PAGE
+    assert "!/url|link/i.test(c.name)" in ASK_PAGE
+
+
+def test_page_lists_fcrs_genie_returns_with_a_file_url_as_sources() -> None:
+    """A register answer links each FCR Genie found, even if the model forgot to."""
+    assert 'column("file_url")' in ASK_PAGE
+
+
+def test_page_links_year_and_page_markers_to_the_passage_a_tool_returned() -> None:
+    """A marker such as 【2024-p 17】 becomes a link to that year's page when a tool returned it, else is dropped."""
+    assert "function linkCitations(text, passages = [])" in ASK_PAGE
+    assert "renderAnswer(message.text, message.passages || [])" in ASK_PAGE

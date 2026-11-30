@@ -73,6 +73,12 @@ The App's page at `/` is a chat, built for proof-checking answers:
 - **Formatted answers**: tables, headings and maths, with model output sanitised before it's shown.
 - **Sources** under each answer: links to the FCR page behind each figure, taken from the agent's own tool
   results, so they're there even when the model forgets to link.
+- **Register answers link their FCRs**: the prompt asks Genie for each report's year and `file_url`, and the
+  page lists any Genie row with a `file_url` under Sources. Page markers the model copies from a tool
+  (`【2024‑p 17】`) become links to the page that tool returned. Before this, "Which entities reported both
+  2024 and 2025 FCRs?" came back with no links: Genie had returned names and classes only.
+- **Charts**: when an answer comes from Genie, its result is drawn under the answer with Chart.js: a count per
+  class, say, or for a list of names, how many fall in each class. Years and links are never drawn as bars.
 - **Copy**, and **👍 / 👎**: a vote is logged in MLflow as a `user_feedback` assessment (source HUMAN) on the
   answer's trace, under the reader's Databricks user id rather than their email.
 
