@@ -14,6 +14,9 @@ with no token.
 - **Charts**: when an answer comes from Genie's data, its result table is drawn as a bar chart under the
   answer (counts by class, say); a list of names is charted by its category column. Genie results that
   carry an FCR's file_url become Sources too, and page markers the model writes (【2024-p 17】) become links.
+- **Checked figures**: amounts in an answer that no tool returned are flagged under it. A table in the answer
+  is charted only when every figure in it came from a tool, so a chart never lends weight to a guess.
+- **Ask again** resends a question whose answer failed, or ran out of tool calls.
 - **Copy** puts the answer's Markdown on the clipboard. **Thumbs up or down** is sent to /feedback and
   recorded in MLflow on the answer's trace, whose id /responses returns when asked (x-mlflow-return-trace-id).
 
@@ -140,6 +143,9 @@ ASK_PAGE = r"""<!doctype html>
   .chart { margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--line); }
   .chart h4 { margin: 0 0 .4rem; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   .chart .canvas { position: relative; height: 15rem; }
+  .unchecked { margin-top: .6rem; padding: .45rem .6rem; border-radius: 6px; font-size: 13px;
+    color: var(--danger); border: 1px solid var(--danger); }
+  .retry { margin-top: .5rem; }
   .error { color: var(--danger); }
   .error a { color: var(--danger); font-weight: 600; }
   .typing { display: inline-flex; gap: .3rem; align-items: center; color: var(--muted); font-size: 14px; }
@@ -199,6 +205,10 @@ ASK_PAGE = r"""<!doctype html>
   const MAX_CHART_BARS = 30;
   // A figure as FCRs print it (1,757.3 or 717.1 or 142%): what a source passage must state to back the answer
   const FIGURE = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{2,}%/g;
+  // An amount as FCRs print it (1,757.3): worked-out ratios and percentages are left out of the check.
+  const AMOUNT = /\d{1,3}(?:,\d{3})+(?:\.\d+)?/g;
+  // The agent's answer when its tool calls ran out (agent.NO_ANSWER), worth asking again.
+  const NO_ANSWER = "I couldn't answer within the tool calls allowed";
 
   DOMPurify.addHook("afterSanitizeAttributes", (node) => {
     if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener"); }
@@ -344,6 +354,60 @@ ASK_PAGE = r"""<!doctype html>
       return { title: `count by ${what}`, labels: sorted.map(([label]) => label), series: [{ name: "count", values: sorted.map(([, n]) => n) }] };
     }
     return null;
+  }
+
+  // Everything the tools returned this turn, as one text to look figures up in.
+  function toolText(output) {
+    return output.filter((item) => item.type === "function_call_output")
+      .map((item) => String(item.output || "")).join("\n").replace(/[   ]/g, "");
+  }
+
+  // Whether a tool returned this figure, as printed (1,757.3) or as a plain number (1757.3, from Genie).
+  function returnedBy(figure, returned) {
+    return returned.includes(figure) || returned.replace(/,/g, "").includes(figure.replace(/,/g, ""));
+  }
+
+  // Amounts the answer states that no tool returned: likely made up, so they're shown as unchecked.
+  function uncheckedFigures(answer, returned) {
+    const amounts = answer.replace(/[   ]/g, "").match(AMOUNT) || [];
+    return [...new Set(amounts)].filter((amount) => !returnedBy(amount, returned));
+  }
+
+  // The Markdown tables in an answer, as header and rows of cell text.
+  function answerTables(text) {
+    const tables = [];
+    let lines = [];
+    const flush = () => {
+      if (lines.length >= 3 && /^\|?\s*:?-{3,}/.test(lines[1])) {
+        const cells = (line) => line.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map((cell) => cell.trim());
+        tables.push({ header: cells(lines[0]), rows: lines.slice(2).map(cells) });
+      }
+      lines = [];
+    };
+    text.split("\n").forEach((line) => (line.trim().startsWith("|") ? lines.push(line.trim()) : flush()));
+    flush();
+    return tables;
+  }
+
+  // A chart for a table in the answer: the first column labels the bars, and each column whose cells
+  // all start with an amount is a series. Only drawn when every one of those amounts came from a tool.
+  function tableChart(table, returned) {
+    const amount = (cell) => {
+      const match = String(cell || "").replace(/\*/g, "").match(/^[$£€]?\s*(\d[\d,]*(?:\.\d+)?)/);
+      return match ? match[1] : null;
+    };
+    const rows = table.rows.filter((row) => row.length === table.header.length && amount(row[1]) !== null);
+    if (rows.length < 2 || rows.length > MAX_CHART_BARS) return null;
+    const columns = table.header.map((_, i) => i).slice(1)
+      .filter((i) => !/year|page|source|%|change|direction/i.test(table.header[i]) && rows.every((row) => amount(row[i]) !== null));
+    if (!columns.length) return null;
+    const figures = columns.flatMap((i) => rows.map((row) => amount(row[i])));
+    if (!figures.every((figure) => returnedBy(figure, returned))) return null;
+    return {
+      title: columns.map((i) => table.header[i]).join(" and "),
+      labels: rows.map((row) => row[0].replace(/\*|\[|\]\([^)]*\)/g, "")),
+      series: columns.map((i) => ({ name: table.header[i], values: rows.map((row) => Number(amount(row[i]).replace(/,/g, ""))) })),
+    };
   }
 
   function toolsUsed(output) {
@@ -533,6 +597,22 @@ ASK_PAGE = r"""<!doctype html>
     return button;
   }
 
+  // Asks a failed question again, in place of the failed answer.
+  function retryButton(message) {
+    const button = actionButton("↻ Ask again", "Send this question again", () => retry(message));
+    button.classList.add("retry");
+    button.disabled = !message.question || send.disabled;
+    return button;
+  }
+
+  function retry(message) {
+    const conversation = current();
+    const at = conversation.messages.indexOf(message);
+    if (at < 1 || send.disabled) return;
+    conversation.messages.splice(at - 1, 2);
+    ask(message.question);
+  }
+
   async function copyAnswer(message, button) {
     try {
       await navigator.clipboard.writeText(message.text);
@@ -579,11 +659,22 @@ ASK_PAGE = r"""<!doctype html>
         link.href = "#"; link.textContent = " Reload now";
         link.addEventListener("click", (event) => { event.preventDefault(); location.reload(); });
         answer.firstChild.append(link);
+      } else {
+        bubble.append(retryButton(message));
       }
       return row;
     }
     answer.innerHTML = renderAnswer(message.text, message.passages || []);
     (message.charts || []).forEach((chart) => bubble.append(chartBlock(chart)));
+    if (message.unchecked && message.unchecked.length) {
+      const warning = document.createElement("div");
+      warning.className = "unchecked";
+      const shown = message.unchecked.slice(0, 8).join(", ") + (message.unchecked.length > 8 ? ", …" : "");
+      warning.textContent = `⚠ ${message.unchecked.length} figure${message.unchecked.length > 1 ? "s" : ""} in this answer`
+        + ` didn't come from any FCR the agent read (${shown}). Treat them as unchecked.`;
+      bubble.append(warning);
+    }
+    if ((message.text || "").startsWith(NO_ANSWER)) bubble.append(retryButton(message));
 
     if (message.sources && message.sources.length) {
       const sources = document.createElement("div");
@@ -685,7 +776,7 @@ ASK_PAGE = r"""<!doctype html>
       conversation.title = question.length > 60 ? question.slice(0, 57) + "…" : question;
     }
     conversation.messages.push({ role: "user", text: question });
-    const reply = { role: "agent", pending: true };
+    const reply = { role: "agent", pending: true, question };
     conversation.messages.push(reply);
     conversation.updated = Date.now();
     textarea.value = ""; textarea.style.height = "";
@@ -715,7 +806,12 @@ ASK_PAGE = r"""<!doctype html>
           .map((part) => part.text).join("\n");
         reply.sources = sourcesFor(output, reply.text);
         reply.passages = passagesOf(output).map(({ reporting_year, page, citation_url }) => ({ reporting_year, page, citation_url }));
-        reply.charts = genieTables(output).map(chartFor).filter(Boolean);
+        const returned = toolText(output);
+        reply.unchecked = uncheckedFigures(reply.text, returned);
+        reply.charts = [
+          ...genieTables(output).map(chartFor),
+          ...answerTables(reply.text).map((table) => tableChart(table, returned)),
+        ].filter(Boolean);
         reply.tools = toolsUsed(output);
         reply.traceId = (body.metadata || {}).trace_id || null;
       }

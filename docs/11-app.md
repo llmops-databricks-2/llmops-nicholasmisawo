@@ -79,6 +79,12 @@ The App's page at `/` is a chat, built for proof-checking answers:
   2024 and 2025 FCRs?" came back with no links: Genie had returned names and classes only.
 - **Charts**: when an answer comes from Genie, its result is drawn under the answer with Chart.js: a count per
   class, say, or for a list of names, how many fall in each class. Years and links are never drawn as bars.
+  A table in the answer is charted too, but only when every figure in it came from a tool.
+- **Unchecked figures are flagged**: asked for the 2025 ECR trend by insurer, the agent searched two insurers'
+  FCRs and then wrote a table for 24, with 44 amounts no tool had returned (dev trace
+  `28d4dc9e9900bbcee96b44436461e1d6`). The page now lists such amounts under the answer as unchecked, and the
+  prompt says to answer for the insurers looked up and name the ones not checked.
+- **Ask again** resends a question whose answer failed or ran out of tool calls.
 - **Copy**, and **👍 / 👎**: a vote is logged in MLflow as a `user_feedback` assessment (source HUMAN) on the
   answer's trace, under the reader's Databricks user id rather than their email.
 
