@@ -70,6 +70,11 @@ targets:
     workspace:
       host: https://dbc-e81ca4d2-f6bd.cloud.databricks.com
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.target}/${bundle.name}
+    # Read access to this target's bundle (its files, jobs, pipelines and experiment), which its service
+    # principal deploys into its own folder: starting the App by hand re-reads its source from there
+    permissions:
+      - user_name: ${var.app_owner}
+        level: CAN_VIEW
     variables:
       catalog: llmops_acc
       runtime_service_principal_id: "f632485c-1729-42d5-bf6b-08355d010d48"
@@ -86,6 +91,11 @@ targets:
     workspace:
       host: https://dbc-e81ca4d2-f6bd.cloud.databricks.com
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.target}/${bundle.name}
+    # Read access to this target's bundle (its files, jobs, pipelines and experiment), which its service
+    # principal deploys into its own folder: starting the App by hand re-reads its source from there
+    permissions:
+      - user_name: ${var.app_owner}
+        level: CAN_VIEW
     variables:
       catalog: llmops_prd
       runtime_service_principal_id: "9b94fb5c-b90d-4bcb-bd24-a1f718a8cf44"
@@ -93,7 +103,7 @@ targets:
     resources:
       apps:
         fcr_agent_app:
-          # You can use prd's App while it runs; starting and stopping it stays with the release
+          # You can open, start and stop prd's App, as in acc; deploying new code to it stays with the release
           permissions:
             - user_name: ${var.app_owner}
-              level: CAN_USE
+              level: CAN_MANAGE

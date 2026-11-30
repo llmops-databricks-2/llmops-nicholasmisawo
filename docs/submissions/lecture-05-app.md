@@ -7,12 +7,12 @@ insurers and reinsurers publish. The design and evidence are in [11 The agent as
 
 | Assignment item | Delivered | Evidence |
 |---|---|---|
-| Deploy the agent as a Databricks App | `fcr-nicholasmisawo-<env>` from the bundle (`resources/agent_app.yml`), MLflow `AgentServer` at `/responses`, with `pyproject.toml` and `uv.lock` | Running in dev and acc |
+| Deploy the agent as a Databricks App | `fcr-nicholasmisawo-<env>` from the bundle (`resources/agent_app.yml`), MLflow `AgentServer` at `/responses`, with `pyproject.toml` and `uv.lock` | Deployed in dev, acc and prd |
 | Configure secret and trace permissions | The App's service principal reads only two UC secrets; the runtime service principal has explicit trace grants and `CAN_RUN` on Genie. Grants are applied only if missing, then checked | [Identities and permissions](../11-app.md#identities-and-permissions) |
 | Call the App, verify its answer, inspect the trace | OAuth token exchange for the App, HTTP 200, answer checked, the call's trace found tagged with the App | acc trace `d464cfbf0d1f2c64c3bd37cb098aad1e`, OK in 11 s |
 | pre-commit and pytest in CI | `ci.yml` on every pull request and push to `main` | CI on this PR |
-| acc → prd with OIDC and production approval | `cd.yml` → `deploy-environment.yml` per environment, GitHub OIDC (no Databricks secret in GitHub), `prd` requires approval and only accepts `main` | acc: [run 46284606536](https://github.com/llmops-databricks-2/llmops-nicholasmisawo/actions/runs/46284606536). prd: after the merge |
-| Stop the App when finished | Every release stops its App, even on failure | `fcr-nicholasmisawo-dev` and `-acc` stopped |
+| acc → prd with OIDC and production approval | `cd.yml` → `deploy-environment.yml` per environment, GitHub OIDC (no Databricks secret in GitHub), `prd` requires approval and only accepts `main` | [Run 46322119722](https://github.com/llmops-databricks-2/llmops-nicholasmisawo/actions/runs/46322119722): acc, then prd after approval, both green; prd App trace `17215ff4df4a…` OK in 10 s |
+| Stop the App when finished | Every release stops its App, even on failure | dev, acc and prd Apps stopped |
 
 ## Choices worth reviewing
 
@@ -38,6 +38,5 @@ plain-text maths, where lecture 4's answers used tool markers and LaTeX.
 
 ## What still needs doing
 
-- **prd's first release** runs from `main` after this merges, with your approval in the run.
 - **A separate runtime service principal**, instead of the course's shortcut.
 - **Monitoring** (lecture 6): the 👍 / 👎 assessments and traces are in Unity Catalog, ready for it.
